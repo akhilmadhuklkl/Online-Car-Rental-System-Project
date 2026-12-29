@@ -162,6 +162,7 @@ function HeartIcon({ filled }: { filled: boolean }) {
 }
 
 const quickLinks = [
+  { label: "Chat with Rove", href: "#rove-assistant", icon: "chat" },
   { label: "Explore cars", href: "#fleet", icon: "cars" },
   { label: "How it works", href: "#how-it-works", icon: "steps" },
   { label: "Log in", href: "/customer/login", icon: "login" },
@@ -175,6 +176,7 @@ function QuickLinkIcon({ name }: { name: (typeof quickLinks)[number]["icon"] }) 
       {name === "steps" ? <><path d="M5 6h14M5 12h14M5 18h14" /><circle cx="8" cy="6" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="10" cy="18" r="1.5" /></> : null}
       {name === "login" ? <><circle cx="12" cy="8" r="3" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0" /></> : null}
       {name === "rent" ? <><path d="M5 8.5h14v11H5zM8 5v4M16 5v4M5 12h14" /><path d="m9 16 2 2 4-4" /></> : null}
+      {name === "chat" ? <><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z" /><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" /></> : null}
     </svg>
   );
 }

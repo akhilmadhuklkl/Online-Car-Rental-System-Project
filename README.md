@@ -39,3 +39,7 @@ Create a customer account through the customer sign-up page. To add a local deal
 The fleet data is illustrative sample content. Booking records, customer accounts, and dealer changes stay in the local SQLite database. The email backend is the Django console backend unless SMTP settings are added explicitly, so the demo does not send real email by default.
 
 The Django app and Next.js frontend can be explored independently. The original server-rendered Django pages remain available through the Django routes, while the primary Rove experience is served by Next.js.
+
+## AI assistant plan
+
+The planned Rove assistant will answer questions about the demo fleet and rental flow through chat and browser voice controls. Its first implementation scope, data sources, privacy behavior, and boundaries are documented in [AI chatbot scope](docs/AI_CHATBOT_SCOPE.md).

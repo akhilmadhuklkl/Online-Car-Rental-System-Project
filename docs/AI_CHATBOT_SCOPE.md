@@ -41,9 +41,9 @@ When a user wants to book, the assistant should direct them to the existing car 
 ## Chat and voice behavior
 
 - Chat accepts typed questions and displays readable text answers.
-- Voice input uses the browser's speech recognition when available. The recognized text is shown before it is sent, and users can continue by typing if voice input is unavailable. Browser providers may process speech input according to their own settings and policies.
-- Spoken answers use browser text-to-speech after an explicit user action. The application does not receive or store audio.
-- Users can stop listening, retry a voice request, or switch back to text.
+- Voice input uses the browser's speech recognition when available. The recognized text is shown before it is sent, and users can continue by typing if voice input is unavailable. Common permission, microphone, network, and no-speech errors are explained in the chat. Browser providers may process speech input according to their own settings and policies.
+- Spoken answers use browser text-to-speech after an explicit user action. Users can stop an active spoken reply from its control. The application does not receive or store audio.
+- Users can stop speech recognition, retry a voice request, or switch back to text.
 - The assistant shows a clear service message if the model or network is unavailable.
 
 ## Privacy and service boundaries

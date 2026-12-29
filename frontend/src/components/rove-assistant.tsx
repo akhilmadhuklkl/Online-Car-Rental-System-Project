@@ -65,17 +65,31 @@ export default function RoveAssistant({ open, onClose }: { open: boolean; onClos
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
+  const [speakingMessageIndex, setSpeakingMessageIndex] = useState<number | null>(null);
   const [voiceMessage, setVoiceMessage] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<RecognitionLike | null>(null);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+
+  function stopSpeech(showStatus = true) {
+    window.speechSynthesis?.cancel();
+    utteranceRef.current = null;
+    setSpeakingMessageIndex(null);
+    if (showStatus) setVoiceMessage("Spoken reply stopped.");
+  }
 
   useEffect(() => {
     if (open) window.setTimeout(() => inputRef.current?.focus(), 80);
     else {
-      recognitionRef.current?.stop();
-      window.speechSynthesis?.cancel();
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // The recognition session may already have ended in the browser.
+      }
+      recognitionRef.current = null;
       setListening(false);
+      stopSpeech(false);
     }
   }, [open]);
 
@@ -84,8 +98,13 @@ export default function RoveAssistant({ open, onClose }: { open: boolean; onClos
   }, [messages, loading, voiceMessage]);
 
   useEffect(() => () => {
-    recognitionRef.current?.stop();
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // Ignore a recognition session that has already been stopped.
+    }
     window.speechSynthesis?.cancel();
+    utteranceRef.current = null;
   }, []);
 
   async function sendMessage(rawMessage: string) {
@@ -139,7 +158,15 @@ export default function RoveAssistant({ open, onClose }: { open: boolean; onClos
       return;
     }
     if (listening) {
-      recognitionRef.current?.stop();
+      const activeRecognition = recognitionRef.current;
+      recognitionRef.current = null;
+      setListening(false);
+      try {
+        activeRecognition?.stop();
+        setVoiceMessage("Voice input stopped. You can edit or send the recognized text.");
+      } catch {
+        setVoiceMessage("Voice input has already stopped. You can edit or send the recognized text.");
+      }
       return;
     }
     const recognition = new Recognition();
@@ -154,25 +181,75 @@ export default function RoveAssistant({ open, onClose }: { open: boolean; onClos
       }
     };
     recognition.onerror = (event) => {
-      setVoiceMessage(event.error === "not-allowed" ? "Microphone access is blocked. Allow it in your browser settings or type your question." : "I couldn’t hear that clearly. Please try again or type your question.");
+      if (recognitionRef.current !== recognition) return;
+      const messages: Record<string, string> = {
+        "not-allowed": "Microphone access is blocked. Allow it in your browser settings or type your question.",
+        "service-not-allowed": "This browser or device does not allow speech recognition. You can type your question instead.",
+        "audio-capture": "No microphone was found. Connect or enable a microphone, or type your question.",
+        "network": "Voice recognition could not connect to its service. Please try again or type your question.",
+        "no-speech": "I didn’t hear any speech. Please try again or type your question.",
+        "aborted": "Voice input stopped. You can edit or send the recognized text.",
+      };
+      setVoiceMessage(messages[event.error] ?? "I couldn’t hear that clearly. Please try again or type your question.");
+      recognitionRef.current = null;
       setListening(false);
     };
-    recognition.onend = () => setListening(false);
+    recognition.onend = () => {
+      if (recognitionRef.current === recognition) {
+        recognitionRef.current = null;
+        setListening(false);
+      }
+    };
     recognitionRef.current = recognition;
     setVoiceMessage("Listening… speak your question.");
     setListening(true);
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setListening(false);
+      setVoiceMessage("Voice input couldn’t start. Check microphone access or type your question.");
+    }
   }
 
-  function speak(text: string) {
-    if (!("speechSynthesis" in window)) {
+  function speak(text: string, messageIndex: number) {
+    if (speakingMessageIndex === messageIndex) {
+      stopSpeech();
+      return;
+    }
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
       setVoiceMessage("Spoken replies aren’t available in this browser. You can read the reply above.");
       return;
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "en-IN";
-    window.speechSynthesis.speak(utterance);
+    utterance.onstart = () => {
+      if (utteranceRef.current === utterance) setVoiceMessage("Reading the reply aloud. Select Stop to end playback.");
+    };
+    utterance.onend = () => {
+      if (utteranceRef.current === utterance) {
+        utteranceRef.current = null;
+        setSpeakingMessageIndex(null);
+        setVoiceMessage("");
+      }
+    };
+    utterance.onerror = () => {
+      if (utteranceRef.current === utterance) {
+        utteranceRef.current = null;
+        setSpeakingMessageIndex(null);
+        setVoiceMessage("Spoken playback couldn’t start. You can read the reply above.");
+      }
+    };
+    utteranceRef.current = utterance;
+    setSpeakingMessageIndex(messageIndex);
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      utteranceRef.current = null;
+      setSpeakingMessageIndex(null);
+      setVoiceMessage("Spoken playback couldn’t start. You can read the reply above.");
+    }
   }
 
   if (!open) return null;
@@ -193,7 +270,7 @@ export default function RoveAssistant({ open, onClose }: { open: boolean; onClos
         {messages.map((message, index) => <article className={`rove-chat-message ${message.role === "user" ? "is-user" : "is-assistant"} ${message.failed ? "has-error" : ""}`} key={`${message.role}-${index}`}>
           <p>{message.text}</p>
           {message.failed ? <button type="button" className="rove-chat-retry-button" disabled={loading} onClick={() => void retryMessage(index)} aria-label={`Try again: ${messages[index - 1]?.text ?? "last question"}`}>↻ Try again</button> : null}
-          {message.role === "assistant" && !message.failed ? <button type="button" className="rove-speak-button" onClick={() => speak(message.text)} aria-label="Read this reply aloud">▶ Listen</button> : null}
+          {message.role === "assistant" && !message.failed ? <button type="button" className={`rove-speak-button ${speakingMessageIndex === index ? "is-speaking" : ""}`} onClick={() => speak(message.text, index)} aria-pressed={speakingMessageIndex === index} aria-label={speakingMessageIndex === index ? "Stop reading this reply" : "Read this reply aloud"}>{speakingMessageIndex === index ? "■ Stop" : "▶ Listen"}</button> : null}
         </article>)}
         {loading ? <div className="rove-chat-loading" role="status"><span /><span /><span /> Rove is thinking…</div> : null}
       </div>

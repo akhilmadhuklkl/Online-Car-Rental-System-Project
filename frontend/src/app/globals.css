@@ -1476,7 +1476,7 @@ svg {
   display: flex;
   width: min(410px, calc(100vw - 32px));
   height: min(590px, calc(100dvh - 118px));
-  min-height: 390px;
+  min-height: min(390px, calc(100dvh - 118px));
   flex-direction: column;
   overflow: hidden;
   border: 1px solid #3b443b;
@@ -1511,6 +1511,7 @@ svg {
 .rove-chat-message.has-error { border-color: #815b47; background: #211814; color: #f1c9ae; }
 .rove-chat-message p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10px; line-height: 1.7; }
 .rove-speak-button { margin: 8px 0 0; padding: 3px 0; border: 0; background: transparent; color: #b8ff36; cursor: pointer; font-size: 9px; }
+.rove-speak-button.is-speaking { color: #f1c9ae; }
 .rove-chat-retry-button { display: inline-flex; min-height: 32px; align-items: center; gap: 6px; margin-top: 9px; padding: 5px 9px; border: 1px solid #596847; background: #1a2116; color: #c7ff70; cursor: pointer; font-size: 10px; font-weight: 700; transition: border-color .18s ease, background .18s ease, transform .18s ease; }
 .rove-chat-retry-button:hover:not(:disabled) { transform: translateY(-1px); border-color: #b8ff36; background: #222e19; }
 .rove-chat-retry-button:disabled { cursor: wait; opacity: .55; }
@@ -1538,9 +1539,14 @@ svg {
   .landing-header { height: 68px; padding-inline: 19px; }
   .quick-navigation { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); }
   .quick-navigation-toggle { width: 56px; height: 56px; flex-basis: 56px; }
-  .rove-assistant { right: -4px; bottom: calc(100% + 12px); width: min(390px, calc(100vw - 24px)); height: min(590px, calc(100dvh - 96px)); min-height: 360px; }
+  .rove-assistant { right: -4px; bottom: calc(100% + 12px); width: min(390px, calc(100vw - 24px)); height: min(590px, calc(100dvh - 96px)); min-height: min(360px, calc(100dvh - 96px)); }
   .rove-assistant-messages { padding: 13px 11px 16px; }
   .rove-assistant-welcome { padding: 13px; }
+  .rove-assistant-starters button { min-height: 44px; font-size: 11px; }
+  .rove-assistant-form { min-height: 54px; }
+  .rove-assistant-form input { font-size: 16px; }
+  .rove-assistant-form button { width: 42px; height: 42px; flex-basis: 42px; }
+  .rove-chat-message p { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .landing-header,

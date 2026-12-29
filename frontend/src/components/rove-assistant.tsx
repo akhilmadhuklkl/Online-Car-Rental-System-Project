@@ -24,19 +24,39 @@ type SpeechWindow = Window & {
 const starterQuestions = ["Which cars are available in Kochi?", "What fuel types are in the fleet?", "How do I book a car?"];
 
 async function sendAssistantMessage(message: string, history: ChatMessage[]) {
-  const csrfResponse = await fetch("/api/backend-proxy/api/csrf", { credentials: "same-origin", cache: "no-store" });
+  let csrfResponse: Response;
+  try {
+    csrfResponse = await fetch("/api/backend-proxy/api/csrf", { credentials: "same-origin", cache: "no-store" });
+  } catch {
+    throw new Error("Rove couldn’t connect. Check your connection and try again.");
+  }
   if (!csrfResponse.ok) throw new Error("Could not prepare a secure chat request. Please try again.");
-  const csrf = await csrfResponse.json() as { csrfToken?: string };
+  let csrf: { csrfToken?: string };
+  try {
+    csrf = await csrfResponse.json() as { csrfToken?: string };
+  } catch {
+    throw new Error("Rove couldn’t prepare a secure request. Please refresh the page and try again.");
+  }
   if (!csrf.csrfToken) throw new Error("Could not prepare a secure chat request. Please try again.");
-  const response = await fetch("/api/backend-proxy/api/assistant/chat", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", "X-CSRFToken": csrf.csrfToken },
-    body: JSON.stringify({ message, history: history.slice(-8).map(({ role, text }) => ({ role, text })) }),
-  });
-  const data = await response.json() as { reply?: string; error?: string };
-  if (!response.ok) throw new Error(data.error || "The assistant couldn’t reply just now.");
-  if (typeof data.reply !== "string" || !data.reply.trim()) throw new Error("The assistant returned an empty reply. Please try again.");
+  let response: Response;
+  try {
+    response = await fetch("/api/backend-proxy/api/assistant/chat", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": csrf.csrfToken },
+      body: JSON.stringify({ message, history: history.slice(-8).map(({ role, text }) => ({ role, text })) }),
+    });
+  } catch {
+    throw new Error("Rove couldn’t connect. Check your connection and try again.");
+  }
+  let data: { reply?: string; error?: string } | null = null;
+  try {
+    data = await response.json() as { reply?: string; error?: string };
+  } catch {
+    if (response.ok) throw new Error("Rove returned an unreadable reply. Please try again.");
+  }
+  if (!response.ok) throw new Error(data?.error || "The assistant couldn’t reply just now.");
+  if (typeof data?.reply !== "string" || !data.reply.trim()) throw new Error("The assistant returned an empty reply. Please try again.");
   return data.reply;
 }
 
@@ -78,6 +98,26 @@ export default function RoveAssistant({ open, onClose }: { open: boolean; onClos
     setLoading(true);
     try {
       const reply = await sendAssistantMessage(message, messages);
+      setMessages((current) => [...current, { role: "assistant", text: reply }]);
+    } catch (error) {
+      setMessages((current) => [...current, { role: "assistant", text: error instanceof Error ? error.message : "The assistant couldn’t reply just now.", failed: true }]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function retryMessage(failedIndex: number) {
+    if (loading) return;
+    const failedQuestion = messages[failedIndex - 1];
+    if (!failedQuestion || failedQuestion.role !== "user" || !messages[failedIndex]?.failed) return;
+
+    const history = messages.slice(0, failedIndex - 1);
+    setMessages([...history, failedQuestion]);
+    setDraft("");
+    setVoiceMessage("");
+    setLoading(true);
+    try {
+      const reply = await sendAssistantMessage(failedQuestion.text, history);
       setMessages((current) => [...current, { role: "assistant", text: reply }]);
     } catch (error) {
       setMessages((current) => [...current, { role: "assistant", text: error instanceof Error ? error.message : "The assistant couldn’t reply just now.", failed: true }]);
@@ -152,6 +192,7 @@ export default function RoveAssistant({ open, onClose }: { open: boolean; onClos
         {messages.length === 0 ? <div className="rove-assistant-starters">{starterQuestions.map((question) => <button key={question} type="button" disabled={loading} onClick={() => void sendMessage(question)}>{question}<span aria-hidden="true">↗</span></button>)}</div> : null}
         {messages.map((message, index) => <article className={`rove-chat-message ${message.role === "user" ? "is-user" : "is-assistant"} ${message.failed ? "has-error" : ""}`} key={`${message.role}-${index}`}>
           <p>{message.text}</p>
+          {message.failed ? <button type="button" className="rove-chat-retry-button" disabled={loading} onClick={() => void retryMessage(index)} aria-label={`Try again: ${messages[index - 1]?.text ?? "last question"}`}>↻ Try again</button> : null}
           {message.role === "assistant" && !message.failed ? <button type="button" className="rove-speak-button" onClick={() => speak(message.text)} aria-label="Read this reply aloud">▶ Listen</button> : null}
         </article>)}
         {loading ? <div className="rove-chat-loading" role="status"><span /><span /><span /> Rove is thinking…</div> : null}

@@ -18,7 +18,7 @@ python manage.py migrate
 python manage.py runserver 127.0.0.1:8001
 ```
 
-Keep both environment variables set in the backend terminal. `PORTFOLIO_DEMO=true` enables the migration that adds the 500-car demo fleet. The local portfolio database is `db.portfolio.sqlite3`, which is ignored by Git and kept separate from any existing `db.sqlite3` data.
+The local debug configuration defaults to the portfolio database at `db.portfolio.sqlite3` and seeds the 500-car sample fleet when migrations run. These environment variables make the choices explicit and can be omitted for the default local setup. The portfolio database is ignored by Git and kept separate from any older `db.sqlite3` data.
 
 Open a second PowerShell terminal for the frontend:
 

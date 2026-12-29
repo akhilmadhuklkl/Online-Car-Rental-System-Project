@@ -12,7 +12,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
 DEBUG = os.environ.get("DJANGO_DEBUG", "true").strip().lower() in {"1", "true", "yes"}
-PORTFOLIO_DEMO = os.environ.get("PORTFOLIO_DEMO", "false").strip().lower() in {"1", "true", "yes"}
+PORTFOLIO_DEMO = os.environ.get("PORTFOLIO_DEMO", "true" if DEBUG else "false").strip().lower() in {"1", "true", "yes"}
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
     if not DEBUG:
@@ -109,7 +109,7 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": Path(os.environ.get("DJANGO_SQLITE_PATH", BASE_DIR / "db.sqlite3")),
+            "NAME": Path(os.environ.get("DJANGO_SQLITE_PATH", BASE_DIR / "db.portfolio.sqlite3")),
         }
     }
 

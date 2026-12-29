@@ -8,7 +8,11 @@ from django.db import migrations
 
 
 def seed_portfolio_fleet(apps, schema_editor):
-    if os.environ.get("PORTFOLIO_DEMO", "false").strip().lower() not in {"1", "true", "yes"}:
+    portfolio_demo = os.environ.get("PORTFOLIO_DEMO")
+    if portfolio_demo is None:
+        debug = os.environ.get("DJANGO_DEBUG", "true").strip().lower() in {"1", "true", "yes"}
+        portfolio_demo = "true" if debug else "false"
+    if portfolio_demo.strip().lower() not in {"1", "true", "yes"}:
         return
 
     Car = apps.get_model("home", "Car")

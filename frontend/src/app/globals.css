@@ -330,7 +330,6 @@ body { background: #fff; color: #111; font-family: Arial, Helvetica, sans-serif;
 .showcase-car { z-index: 0; object-fit: contain; object-position: center center; padding: 24px 0 18px; mix-blend-mode: multiply; }
 .showcase-index { position: absolute; z-index: 2; top: 35px; right: clamp(28px, 6vw, 88px); display: flex; align-items: center; gap: 10px; color: #272727; font-family: var(--serif); font-size: 16px; font-style: italic; }
 .showcase-index i { width: 38px; height: 1px; background: #888; }
-.showcase-vertical { position: absolute; z-index: 2; right: 20px; bottom: 80px; color: #777; font-size: 8px; letter-spacing: .2em; writing-mode: vertical-rl; }
 .showcase-photo-credit { position: absolute; z-index: 2; left: 16px; bottom: 15px; max-width: calc(100% - 58px); color: #e7ece5; font-size: 8px; line-height: 1.4; text-shadow: 0 1px 8px #000; text-decoration: underline; text-underline-offset: 2px; }
 .showcase-controls { position: absolute; z-index: 3; right: clamp(32px, 7vw, 105px); bottom: 27px; display: flex; align-items: center; gap: 25px; }
 .showcase-dots, .showcase-arrows { display: flex; align-items: center; }
@@ -341,7 +340,6 @@ body { background: #fff; color: #111; font-family: Arial, Helvetica, sans-serif;
 .showcase-arrows { gap: 7px; }
 .showcase-arrows button { width: 38px; height: 38px; border: 1px solid #a5a5a2; border-radius: 50%; background: #ffffff99; cursor: pointer; font-size: 17px; transition: background .2s ease, color .2s ease; }
 .showcase-arrows button:hover { color: white; background: #111; }
-.showcase-footnote { position: absolute; z-index: 2; bottom: 31px; left: clamp(32px, 9vw, 138px); margin: 0; color: #777; font-size: 8px; letter-spacing: .16em; }
 @keyframes showcase-enter { from { opacity: .65; transform: translateX(14px); } to { opacity: 1; transform: translateX(0); } }
 
 .search-wrap { width: min(1120px, calc(100% - 48px)); margin-top: -1px; }
@@ -396,7 +394,6 @@ body { background: #fff; color: #111; font-family: Arial, Helvetica, sans-serif;
   .showcase-visual::after { background: linear-gradient(0deg, #f4f4f200 75%, #f4f4f455 100%); }
   .showcase-car { padding: 8px 5px 0; object-position: center bottom; }
   .showcase-index { top: 19px; right: 24px; font-size: 13px; }
-  .showcase-vertical { display: none; }
   .showcase-copy { width: 100%; margin: 0; padding: 23px 1px 121px; }
   .showcase-copy .eyebrow { font-size: 8px; }
   .showcase-copy h1 { margin: 15px 0 13px; font-size: clamp(47px, 13vw, 66px); }
@@ -406,13 +403,11 @@ body { background: #fff; color: #111; font-family: Arial, Helvetica, sans-serif;
   .showcase-controls { right: 20px; bottom: 24px; gap: 12px; }
   .showcase-arrows button { width: 34px; height: 34px; }
   .showcase-dots button { width: 22px; }
-  .showcase-footnote { left: 22px; bottom: 35px; font-size: 7px; }
   .search-wrap { width: calc(100% - 28px); margin: -1px auto 0; }
   .search-panel { grid-template-columns: 1fr 1fr; }
   .intro-section { margin-top: 68px; }
   .fleet-heading h2, .intro-copy h2, .steps-heading h2 { color: #111; }
   .category-tab.active { color: #111; }
-  .showcase-footnote { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .showcase-visual { animation: none; }
@@ -483,7 +478,6 @@ body { font-family: "Rove Poppins", Poppins, Arial, sans-serif; }
 .showcase-car-4 { clip-path: inset(8.5% 0 0); }
 .showcase-index { color: #f3f5f1; }
 .showcase-index i { background: #b8ff36; }
-.showcase-vertical, .showcase-footnote { color: #a6aea4; }
 .showcase-dots button span { border-color: #a7aea5; }
 .showcase-dots button.active span { border-color: #b8ff36; background: #b8ff36; }
 .showcase-arrows button { border-color: #656e64; color: #f2f5f0; background: #111512cc; }

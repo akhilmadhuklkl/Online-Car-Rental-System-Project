@@ -49,14 +49,13 @@ The Rove assistant answers questions about the demo fleet and rental flow throug
 The assistant uses the Gemini Developer API. Google AI Studio offers a limited free tier for eligible models, with quotas and terms that can change. Free-tier prompts and replies may be used by Google to improve its products, so this demo assistant sends only the question, recent chat turns, and public fleet details. Do not enter personal or account information.
 
 1. Create an API key in [Google AI Studio](https://aistudio.google.com/).
-2. In the same PowerShell terminal used to start Django, set the key without adding it to a project file:
+2. Copy `.env.example` to `.env` in the repository root and set `GEMINI_API_KEY` in that local file. Django reads `.env` when it starts. The real `.env` is ignored by Git.
+3. Start Django from the project folder:
 
    ```powershell
-   $env:GEMINI_API_KEY = "paste-your-key-here"
-   $env:GEMINI_MODEL = "gemini-3.1-flash-lite"
    python manage.py runserver 127.0.0.1:8001
    ```
 
-3. Open the Next.js site and choose **Chat with Rove** from the circular menu. The key stays on the Django server and is never sent to the browser.
+4. Open the Next.js site and choose **Chat with Rove** from the circular menu. The key stays on the Django server and is never sent to the browser. Environment variables already set in PowerShell take precedence over `.env`.
 
-The project includes [.env.example](.env.example) as a configuration reference. Django does not load `.env` files automatically, so use environment variables in the server terminal or a local environment manager. If no key is set, the chat panel remains available and gives a clear setup message when asked a question.
+The project includes [.env.example](.env.example) as a safe template. If no key is configured in the environment or `.env`, the chat panel remains available and gives a clear setup message when asked a question.

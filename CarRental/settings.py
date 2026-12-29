@@ -2,9 +2,11 @@ from pathlib import Path
 import os
 from urllib.parse import parse_qs, unquote, urlparse
 from django.core.management.utils import get_random_secret_key
+from .local_env import load_local_env
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_local_env(BASE_DIR / ".env")
 
 
 # Quick-start development settings - unsuitable for production

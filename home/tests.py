@@ -1,6 +1,8 @@
 import json
 import os
 from datetime import timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -8,10 +10,25 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from CarRental.local_env import load_local_env
 from .models import Car, CarDealer, Customer, Location
 
 
 class AssistantApiTests(TestCase):
+    @patch.dict(os.environ, {}, clear=False)
+    def test_local_env_file_loads_without_overriding_process_settings(self):
+        os.environ.pop("ROVE_TEST_ENV_VALUE", None)
+        os.environ["ROVE_TEST_PROCESS_VALUE"] = "from-process"
+        with TemporaryDirectory() as folder:
+            env_path = Path(folder) / ".env"
+            env_path.write_text(
+                "# local only\nROVE_TEST_ENV_VALUE='from-file'\nROVE_TEST_PROCESS_VALUE=from-file\n",
+                encoding="utf-8",
+            )
+            load_local_env(env_path)
+        self.assertEqual(os.environ["ROVE_TEST_ENV_VALUE"], "from-file")
+        self.assertEqual(os.environ["ROVE_TEST_PROCESS_VALUE"], "from-process")
+
     def test_assistant_requires_post_and_rejects_empty_or_long_messages(self):
         self.assertEqual(self.client.get(reverse("api_assistant_chat")).status_code, 405)
         malformed = self.client.post(reverse("api_assistant_chat"), data="{", content_type="application/json")

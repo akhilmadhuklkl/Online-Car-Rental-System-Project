@@ -284,7 +284,6 @@ function CarShowcase() {
         <div className="showcase-specs"><span>{vehicle.name}</span><span>{vehicle.seats} SEATS · {vehicle.fuelType}</span><span>{vehicle.location}</span></div>
       </div>
       <div className="showcase-visual" key={vehicle.id}>
-        <span className="showcase-index">{String(activeSlide + 1).padStart(2, "0")}<i />{String(featureSlides.length).padStart(2, "0")}</span>
         <Image src={vehicle.showcaseImage ?? vehicle.image} alt={`${vehicle.name}, featured rental car`} fill loading="eager" fetchPriority={activeSlide === 0 ? "high" : undefined} unoptimized sizes="(max-width: 700px) 100vw, 62vw" className={`showcase-car showcase-car-${vehicle.id}`} />
         {vehicle.imageCredit && vehicle.imageSourceUrl ? <a className="showcase-photo-credit" href={vehicle.imageSourceUrl} target="_blank" rel="noreferrer">Photo: {vehicle.imageCredit} · {vehicle.imageLicense}{vehicle.imageIsIllustrative ? " · representative" : ""}</a> : null}
       </div>

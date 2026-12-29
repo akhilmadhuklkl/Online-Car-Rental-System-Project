@@ -1,35 +1,41 @@
-# Online Car Rental System Project
+# Rove Car Rental
 
-The project entitled "ONLINE CAR RENTAL SYSTEM" is to design & create an Online Car Rental Portal to allow customers to enter their details, search for the cars in their location, specify the time period for the number of days of using the car, & also view the orders they made It also allows for the creation of new car dealers by entering their details & adding cars into their database by mentioning the car name, car image, car location, rent price per day, view the customer orders, and also the earnings made from all orders. Our Online Car Rental System allows us to connect to multiple car dealers & helps in providing the best cars to the customers in their specified location.
+Rove is a local portfolio demo for an India-focused car rental platform. The customer site and dealer workspace use a Next.js frontend with a Django API. A local SQLite database keeps the demo self-contained, and booking decision emails print to the Django terminal.
 
-The Project is created using Python & Django Framework along with HTML, CSS, Javascript, & Bootstrap Front-End Technologies and supported with the back-end functionality of SQLite Database Browser.
+The sample fleet contains 500 demo listings across 10 Indian cities, with Petrol, Diesel, CNG, EV, and Hybrid options. Car photos use Wikimedia-hosted image URLs, so an internet connection is needed to load those fleet photos.
 
-## Current Rove frontend and dealer workspace
+## Run locally on Windows
 
-The Next.js customer site and dealer workspace share the Django API, authentication session, and SQLite database. Dealer access is available at `/dealer/login`; dealer accounts must be provisioned by the owner in Django admin (`/admin/`) by creating a Django user and its associated `CarDealer` record. There is no public dealer sign-up.
-
-## Portfolio deployment
-
-The Vercel setup uses two projects from this repository: `online-car-rental` builds the Next.js site from `frontend`, and `online-car-rental-api` builds Django from the repository root. Both customer and dealer pages are routes in the Next.js site; Django is the shared API. Production uses Neon Postgres through `NEON_POSTGRES_URL` and runs migrations on production builds. Keep production database and Django secrets in Vercel environment variables.
-
-Set `PORTFOLIO_DEMO=true` with `DJANGO_DEBUG=false` for the protected portfolio preview. In that mode Django admin is unavailable; customer login, signup, and logout are allowed, while booking writes and all dealer changes remain blocked. Set `NEXT_PUBLIC_CUSTOMER_AUTH_ENABLED=true` on the protected customer frontend project to enable the customer sign-in and signup controls. The homepage shows synthetic sample cars when the production fleet is empty. Dealer photo uploads require durable object storage before enabling write operations.
-
-Dealer date-change decisions can email the customer account address. Configure `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `DEFAULT_FROM_EMAIL` as private environment variables on the Django API deployment. Set `EMAIL_USE_TLS` or `EMAIL_USE_SSL` to match the SMTP provider; never commit mail credentials. Local development uses Django's console email backend and prints messages to the server console. Without production SMTP settings, booking decisions still save and the dealer sees that email delivery is not configured.
-
-Run the backend from the project root:
+Use Python and Node.js with npm installed. From PowerShell, open the project root and run:
 
 ```powershell
-.venv\Scripts\python.exe manage.py runserver 8001
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+$env:PORTFOLIO_DEMO = "true"
+$env:DJANGO_SQLITE_PATH = "db.portfolio.sqlite3"
+python manage.py migrate
+python manage.py runserver 127.0.0.1:8001
 ```
 
-In a second terminal, run the frontend:
+Keep both environment variables set in the backend terminal. `PORTFOLIO_DEMO=true` enables the migration that adds the 500-car demo fleet. The local portfolio database is `db.portfolio.sqlite3`, which is ignored by Git and kept separate from any existing `db.sqlite3` data.
+
+Open a second PowerShell terminal for the frontend:
 
 ```powershell
-cd frontend
+Set-Location frontend
+npm ci
 npm run dev -- --webpack
 ```
 
-Open `http://localhost:3000`. Customers can create an account, book an available car, and review upcoming and completed rentals. Dealers can list and edit vehicles, replace photos, manage availability, view bookings, complete rentals, and see recorded earnings. Both sides use the same Django records, so dealer inventory changes update the customer fleet and newly confirmed bookings appear in the dealer workspace. Set `DJANGO_API_URL` in the frontend environment when Django runs on a different host or port. Set `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` for the deployment's hostnames.
+Open [http://localhost:3000](http://localhost:3000). The frontend proxies account and booking requests to Django at `127.0.0.1:8001` by default. No Vercel or hosted database credentials are needed locally.
 
+## Customer and dealer demo access
 
-![127 0 0 1_8000_ (1)](https://user-images.githubusercontent.com/26377100/187922324-4c9168c9-8294-4ea1-a1c7-1f00280507d5.jpg)
+Create a customer account through the customer sign-up page. To add a local dealer, create a Django admin account from the project root with `python manage.py createsuperuser`, open [http://127.0.0.1:8001/admin/](http://127.0.0.1:8001/admin/), then create a `Location`, a Django `User`, and a `CarDealer` record linked to that user. Dealer sign-in is at [http://localhost:3000/dealer/login](http://localhost:3000/dealer/login).
+
+## Portfolio notes
+
+The fleet data is illustrative sample content. Booking records, customer accounts, and dealer changes stay in the local SQLite database. The email backend is the Django console backend unless SMTP settings are added explicitly, so the demo does not send real email by default.
+
+The Django app and Next.js frontend can be explored independently. The original server-rendered Django pages remain available through the Django routes, while the primary Rove experience is served by Next.js.

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 
 type VehicleCategory = "SUV" | "Sedan" | "Compact" | "Premium";
 type FuelFilter = "All fuels" | "Petrol" | "Diesel" | "CNG" | "EV" | "Hybrid";
@@ -161,6 +161,96 @@ function HeartIcon({ filled }: { filled: boolean }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true" className={filled ? "heart-filled" : ""}><path d="M20.8 8.8c0 4.1-8.8 10-8.8 10s-8.8-5.9-8.8-10a4.6 4.6 0 0 1 8.8-1.7 4.6 4.6 0 0 1 8.8 1.7Z" /></svg>;
 }
 
+const quickLinks = [
+  { label: "Explore cars", href: "#fleet", icon: "cars" },
+  { label: "How it works", href: "#how-it-works", icon: "steps" },
+  { label: "Log in", href: "/customer/login", icon: "login" },
+  { label: "Rent a car", href: "/customer/signup", icon: "rent" },
+] as const;
+
+function QuickLinkIcon({ name }: { name: (typeof quickLinks)[number]["icon"] }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {name === "cars" ? <><path d="m4 14 1.2-4.1a2 2 0 0 1 1.9-1.4h8.1a2 2 0 0 1 1.9 1.4L19 14v4h-2v-1.5H7V18H5v-4Z" /><path d="M5 13h13M7.5 10.5h7" /><circle cx="7.5" cy="14.2" r=".8" /><circle cx="15.5" cy="14.2" r=".8" /></> : null}
+      {name === "steps" ? <><path d="M5 6h14M5 12h14M5 18h14" /><circle cx="8" cy="6" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="10" cy="18" r="1.5" /></> : null}
+      {name === "login" ? <><circle cx="12" cy="8" r="3" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0" /></> : null}
+      {name === "rent" ? <><path d="M5 8.5h14v11H5zM8 5v4M16 5v4M5 12h14" /><path d="m9 16 2 2 4-4" /></> : null}
+    </svg>
+  );
+}
+
+function QuickNavigation() {
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const open = hovered || pinned;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setHovered(false);
+        setPinned(false);
+        toggleRef.current?.focus();
+      }
+    };
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setHovered(false);
+        setPinned(false);
+      }
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+    };
+  }, [open]);
+
+  return (
+    <div
+      className={`quick-navigation ${open ? "is-open" : ""}`}
+      ref={rootRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPinned(false);
+      }}
+    >
+      <nav id="quick-navigation-panel" className="quick-navigation-panel" aria-label="Quick navigation" aria-hidden={!open}>
+        {quickLinks.map((item, index) => (
+          <a className="quick-navigation-link" href={item.href} key={item.href} onClick={() => { setHovered(false); setPinned(false); }} style={{ "--quick-link-index": index } as CSSProperties} tabIndex={open ? undefined : -1}>
+            <span className="quick-navigation-link-icon"><QuickLinkIcon name={item.icon} /></span>
+            <span>{item.label}</span>
+            <span className="quick-navigation-link-arrow" aria-hidden="true">↗</span>
+          </a>
+        ))}
+      </nav>
+      <button
+        className="quick-navigation-toggle"
+        type="button"
+        aria-label={open ? "Close quick navigation" : "Open quick navigation"}
+        aria-expanded={open}
+        aria-controls="quick-navigation-panel"
+        onClick={() => {
+          if (pinned) {
+            setHovered(false);
+            setPinned(false);
+          } else {
+            setPinned(true);
+          }
+        }}
+        ref={toggleRef}
+      >
+        <span className="quick-navigation-toggle-icon" aria-hidden="true"><i /><i /><i /></span>
+        <span className="quick-navigation-spark" aria-hidden="true">✳</span>
+      </button>
+    </div>
+  );
+}
+
 function CarShowcase() {
   const [activeSlide, setActiveSlide] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -239,11 +329,10 @@ export default function LandingPage() {
   const [modalVisibleCount, setModalVisibleCount] = useState(24);
   const fleetTriggerRef = useRef<HTMLButtonElement>(null);
   const fleetModalRef = useRef<HTMLElement>(null);
-  const [headerPinned, setHeaderPinned] = useState(false);
+  const [headerAtTop, setHeaderAtTop] = useState(true);
   useEffect(() => {
     const updateHeader = () => {
-      const showcase = document.querySelector<HTMLElement>(".showcase");
-      setHeaderPinned(Boolean(showcase && window.scrollY >= showcase.offsetTop + showcase.offsetHeight - 84));
+      setHeaderAtTop(window.scrollY <= 4);
     };
     updateHeader();
     window.addEventListener("scroll", updateHeader, { passive: true });
@@ -349,11 +438,11 @@ export default function LandingPage() {
 
   return (
     <main>
-      <header className={`site-header landing-header ${headerPinned ? "is-pinned" : "is-over-hero"}`}>
-        <Link href="/" className="brand" aria-label="Rove home"><span className="brand-mark">r</span><span>rove<span className="brand-period">.</span></span></Link>
-        <nav className="desktop-nav" aria-label="Main navigation"><a href="#fleet">Explore cars</a><a href="#how-it-works">How it works</a></nav>
-        <div className="header-actions"><a className="header-login" href="/customer/login">Log in</a><a className="button button-dark button-small" href="/customer/signup">Rent a car <ArrowIcon /></a></div>
+      <header className={`site-header landing-header ${headerAtTop ? "is-at-top" : "is-hidden"}`} aria-hidden={!headerAtTop}>
+        <Link href="/" className="brand" aria-label="Rove home" tabIndex={headerAtTop ? undefined : -1}><span className="brand-mark">r</span><span>rove<span className="brand-period">.</span></span></Link>
       </header>
+
+      <QuickNavigation />
 
       <CarShowcase />
 

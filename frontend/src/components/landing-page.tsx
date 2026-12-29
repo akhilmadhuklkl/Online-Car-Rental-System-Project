@@ -29,7 +29,9 @@ type Vehicle = {
   tag?: string;
 };
 
-const repositoryImage = (path: string) => `https://raw.githubusercontent.com/akhilmadhuklkl/Online-Car-Rental-System-Project/main/frontend/public${path}`;
+// Serve the generated studio assets from Next.js public so local previews do
+// not depend on GitHub's raw-file host or a network connection.
+const repositoryImage = (path: string) => path;
 const studioModelKeys = [
   "maruti suzuki swift|petrol", "maruti suzuki baleno|petrol", "maruti suzuki dzire|petrol",
   "maruti suzuki wagon r|cng", "maruti suzuki ertiga|petrol", "maruti suzuki brezza|petrol",

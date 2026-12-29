@@ -20,11 +20,13 @@ Help visitors understand the Rove car rental demo, explore the listed vehicles, 
 
 ## Sources the assistant may use
 
-- Current public vehicle data from the Django fleet API, including car name, city, seats, fuel, sample daily price, and availability when supplied.
+- Current available public vehicle records from the Django database, including car name, city, seats, fuel, sample daily price, and availability.
+- Vehicle-category labels from the checked-in portfolio demo catalog. Hatchbacks map to Compact, MPVs map to Premium, and sedan and SUV labels stay explicit.
+- Calculated summary counts for the available fleet by fuel type, city, and vehicle category.
 - Public application guidance maintained with the chatbot implementation.
 - The current conversation, for resolving follow-up questions.
 
-The assistant should use the fleet API for vehicle-specific answers. It should not invent a car, price, location, or availability detail. If the API does not provide a requested detail, it should say that the application does not currently show it.
+The assistant receives the full fleet summary and up to 12 relevant vehicle records. It should use summary counts for broad inventory questions and the matching records for specific cars. It should not invent a car, price, location, category, or availability detail. When more cars match than are included in the context, it should avoid implying that the returned examples are exhaustive. If the supplied data does not answer a question, it should say what is missing.
 
 ## What it must not do
 

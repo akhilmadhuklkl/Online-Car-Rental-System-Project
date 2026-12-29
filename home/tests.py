@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from CarRental.local_env import load_local_env
+from .assistant import _fleet_context
 from .models import Car, CarDealer, Customer, Location
 
 
@@ -140,10 +141,12 @@ class AssistantApiTests(TestCase):
         context_text = contents[-1]["parts"][0]["text"].split(
             "Current public fleet context (JSON):\n", 1
         )[1]
-        fleet_context = json.loads(context_text)
+        context = json.loads(context_text)
+        fleet_context = context["cars"]
+        self.assertGreaterEqual(context["summary"]["total_available"], 500)
         self.assertTrue(fleet_context)
         self.assertTrue(all(
-            set(car) == {"name", "city", "seats", "fuel", "sample_daily_price_inr", "available"}
+            set(car) == {"name", "category", "city", "seats", "fuel", "sample_daily_price_inr", "available"}
             for car in fleet_context
         ))
         self.assertTrue(any(car["city"] == "Pune" for car in fleet_context))
@@ -174,6 +177,72 @@ class AssistantApiTests(TestCase):
         self.assertEqual(limited.status_code, 429)
         self.assertIn("wait a minute", limited.json()["error"])
 
+
+class AssistantFleetContextTests(TestCase):
+    def test_city_and_fuel_preferences_return_only_matching_available_cars(self):
+        context = _fleet_context("Find electric cars in Pune")
+
+        self.assertEqual(context["summary"]["total_available"], 500)
+        self.assertEqual(context["summary"]["matching_available_count"], 6)
+        self.assertEqual(context["summary"]["returned_car_count"], 6)
+        self.assertTrue(context["cars"])
+        self.assertTrue(all(car["city"] == "Pune" and car["fuel"] == "EV" for car in context["cars"]))
+
+    def test_vehicle_category_and_seat_preferences_are_applied_together(self):
+        context = _fleet_context("Find a 7 seat premium hybrid in Mumbai")
+
+        self.assertGreater(context["summary"]["matching_available_count"], 0)
+        self.assertTrue(all(
+            car["city"] == "Mumbai"
+            and car["category"] == "Premium"
+            and car["fuel"] == "Hybrid"
+            and car["seats"] == "7"
+            for car in context["cars"]
+        ))
+
+    def test_premium_vehicle_label_matches_the_customer_fleet_filter(self):
+        context = _fleet_context("Find premium cars in Pune")
+
+        self.assertTrue(all(car["category"] == "Premium" for car in context["cars"]))
+        self.assertIn("Toyota Fortuner", {car["name"] for car in context["cars"]})
+
+    def test_cheapest_intent_sorts_matching_cars_by_sample_daily_price(self):
+        context = _fleet_context("Which is the cheapest petrol car in Kochi?")
+        prices = [int(car["sample_daily_price_inr"]) for car in context["cars"]]
+
+        self.assertTrue(all(car["city"] == "Kochi" and car["fuel"] == "Petrol" for car in context["cars"]))
+        self.assertEqual(prices, sorted(prices))
+        self.assertEqual(prices[0], 1000)
+
+    def test_broad_fleet_question_has_complete_aggregate_counts(self):
+        context = _fleet_context("What fuel types and cities are in the fleet?")
+        summary = context["summary"]
+
+        self.assertEqual(summary["total_available"], 500)
+        self.assertEqual(sum(summary["fuel_type_counts"].values()), 500)
+        self.assertEqual(sum(summary["city_counts"].values()), 500)
+        self.assertEqual(sum(summary["category_counts"].values()), 500)
+        self.assertEqual(set(summary["fuel_type_counts"]), {"Petrol", "Diesel", "CNG", "EV", "Hybrid"})
+
+    def test_model_and_city_query_ranks_relevant_names_first(self):
+        context = _fleet_context("Find a Tata Nexon in Pune")
+
+        self.assertTrue(context["cars"])
+        self.assertTrue(all("Nexon" in car["name"] and car["city"] == "Pune" for car in context["cars"]))
+
+    def test_exact_model_fuel_and_city_preferences_narrow_variant_matches(self):
+        context = _fleet_context("Find a Tata Nexon EV in Pune")
+
+        self.assertEqual(context["summary"]["matching_available_count"], 1)
+        self.assertEqual(context["cars"][0]["name"], "Tata Nexon EV")
+        self.assertEqual(context["cars"][0]["fuel"], "EV")
+
+    def test_context_reports_when_matching_results_exceed_the_return_limit(self):
+        context = _fleet_context("Find petrol cars in Kochi")
+
+        self.assertEqual(context["summary"]["matching_available_count"], 22)
+        self.assertEqual(context["summary"]["returned_car_count"], 12)
+        self.assertEqual(len(context["cars"]), 12)
 
 class PublicFleetApiTests(TestCase):
     def test_available_cars_are_returned_with_public_details(self):

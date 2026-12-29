@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import RoveAssistant from "./rove-assistant";
 
 type VehicleCategory = "SUV" | "Sedan" | "Compact" | "Premium";
 type FuelFilter = "All fuels" | "Petrol" | "Diesel" | "CNG" | "EV" | "Hybrid";
@@ -184,7 +185,9 @@ function QuickLinkIcon({ name }: { name: (typeof quickLinks)[number]["icon"] }) 
 function QuickNavigation() {
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const open = hovered || pinned;
+  const menuOpen = open && !assistantOpen;
   const rootRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -192,6 +195,7 @@ function QuickNavigation() {
     if (!open) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (assistantOpen) setAssistantOpen(false);
         setHovered(false);
         setPinned(false);
         toggleRef.current?.focus();
@@ -201,6 +205,7 @@ function QuickNavigation() {
       if (!rootRef.current?.contains(event.target as Node)) {
         setHovered(false);
         setPinned(false);
+        setAssistantOpen(false);
       }
     };
     document.addEventListener("keydown", closeOnEscape);
@@ -209,21 +214,21 @@ function QuickNavigation() {
       document.removeEventListener("keydown", closeOnEscape);
       document.removeEventListener("pointerdown", closeOnOutsidePointer);
     };
-  }, [open]);
+  }, [open, assistantOpen]);
 
   return (
     <div
-      className={`quick-navigation ${open ? "is-open" : ""}`}
+      className={`quick-navigation ${menuOpen ? "is-open" : ""} ${assistantOpen ? "has-assistant" : ""}`}
       ref={rootRef}
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => { if (!assistantOpen) setHovered(true); }}
       onMouseLeave={() => setHovered(false)}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPinned(false);
       }}
     >
-      <nav id="quick-navigation-panel" className="quick-navigation-panel" aria-label="Quick navigation" aria-hidden={!open}>
+      <nav id="quick-navigation-panel" className="quick-navigation-panel" aria-label="Quick navigation" aria-hidden={!menuOpen}>
         {quickLinks.map((item, index) => (
-          <a className="quick-navigation-link" href={item.href} key={item.href} onClick={() => { setHovered(false); setPinned(false); }} style={{ "--quick-link-index": index } as CSSProperties} tabIndex={open ? undefined : -1}>
+          <a className="quick-navigation-link" href={item.href} key={item.href} onClick={(event) => { setHovered(false); setPinned(false); if (item.icon === "chat") { event.preventDefault(); setAssistantOpen(true); } }} style={{ "--quick-link-index": index } as CSSProperties} tabIndex={menuOpen ? undefined : -1}>
             <span className="quick-navigation-link-icon"><QuickLinkIcon name={item.icon} /></span>
             <span>{item.label}</span>
             <span className="quick-navigation-link-arrow" aria-hidden="true">↗</span>
@@ -233,11 +238,15 @@ function QuickNavigation() {
       <button
         className="quick-navigation-toggle"
         type="button"
-        aria-label={open ? "Close quick navigation" : "Open quick navigation"}
-        aria-expanded={open}
+        aria-label={assistantOpen ? "Close Rove assistant" : menuOpen ? "Close quick navigation" : "Open quick navigation"}
+        aria-expanded={menuOpen || assistantOpen}
         aria-controls="quick-navigation-panel"
         onClick={() => {
-          if (pinned) {
+          if (assistantOpen) {
+            setAssistantOpen(false);
+            setHovered(false);
+            setPinned(false);
+          } else if (pinned) {
             setHovered(false);
             setPinned(false);
           } else {
@@ -249,6 +258,7 @@ function QuickNavigation() {
         <span className="quick-navigation-toggle-icon" aria-hidden="true"><i /><i /><i /></span>
         <span className="quick-navigation-spark" aria-hidden="true">✳</span>
       </button>
+      <RoveAssistant open={assistantOpen} onClose={() => setAssistantOpen(false)} />
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import json
+import os
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -7,6 +9,83 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Car, CarDealer, Customer, Location
+
+
+class AssistantApiTests(TestCase):
+    def test_assistant_requires_post_and_rejects_empty_or_long_messages(self):
+        self.assertEqual(self.client.get(reverse("api_assistant_chat")).status_code, 405)
+        malformed = self.client.post(reverse("api_assistant_chat"), data="{", content_type="application/json")
+        empty = self.client.post(reverse("api_assistant_chat"), data=json.dumps({"message": " "}), content_type="application/json")
+        too_long = self.client.post(
+            reverse("api_assistant_chat"),
+            data=json.dumps({"message": "x" * 1201}),
+            content_type="application/json",
+        )
+        self.assertEqual(malformed.status_code, 400)
+        self.assertEqual(empty.status_code, 400)
+        self.assertEqual(too_long.status_code, 400)
+
+    @patch.dict(os.environ, {}, clear=False)
+    def test_assistant_explains_when_provider_key_is_not_configured(self):
+        os.environ.pop("GEMINI_API_KEY", None)
+        response = self.client.post(
+            reverse("api_assistant_chat"),
+            data=json.dumps({"message": "How does booking work?"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("GEMINI_API_KEY", response.json()["error"])
+
+    @patch("home.assistant.urlopen")
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-key", "GEMINI_MODEL": "gemini-3.1-flash-lite"})
+    def test_assistant_returns_a_provider_reply(self, mock_urlopen):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "candidates": [{"content": {"parts": [{"text": "You can compare the demo cars and continue to booking."}]}}]
+                }).encode("utf-8")
+
+        mock_urlopen.return_value = FakeResponse()
+        response = self.client.post(
+            reverse("api_assistant_chat"),
+            data=json.dumps({"message": "How do I book?", "history": []}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("continue to booking", response.json()["reply"])
+        request = mock_urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("X-goog-api-key"), "test-only-key")
+        self.assertNotIn("test-only-key", request.full_url)
+
+    @patch("home.assistant.urlopen")
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-key", "GEMINI_MODEL": "gemini-3.1-flash-lite"})
+    def test_assistant_reports_provider_rate_limit_without_leaking_details(self, mock_urlopen):
+        from urllib.error import HTTPError
+
+        mock_urlopen.side_effect = HTTPError("https://example.test", 429, "quota", {}, None)
+        response = self.client.post(
+            reverse("api_assistant_chat"),
+            data=json.dumps({"message": "Find an EV"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 429)
+        self.assertIn("free usage limit", response.json()["error"])
+
+    @patch("home.api_views.generate_reply", return_value=("A demo reply.", None))
+    def test_assistant_limits_repeated_requests_in_the_same_session(self, _mock_reply):
+        url = reverse("api_assistant_chat")
+        for _ in range(12):
+            response = self.client.post(url, data=json.dumps({"message": "Hello"}), content_type="application/json")
+            self.assertEqual(response.status_code, 200)
+        limited = self.client.post(url, data=json.dumps({"message": "One more"}), content_type="application/json")
+        self.assertEqual(limited.status_code, 429)
+        self.assertIn("wait a minute", limited.json()["error"])
 
 
 class PublicFleetApiTests(TestCase):

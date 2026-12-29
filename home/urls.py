@@ -5,6 +5,7 @@ from . import api_views
 urlpatterns = [
     path("api/csrf", api_views.csrf_token, name="api_csrf"),
     path("api/cars", api_views.public_cars, name="api_public_cars"),
+    path("api/assistant/chat", api_views.assistant_chat, name="api_assistant_chat"),
     path("api/customer/signup", api_views.customer_signup_api, name="api_customer_signup"),
     path("api/customer/login", api_views.customer_login_api, name="api_customer_login"),
     path("api/customer/logout", api_views.customer_logout_api, name="api_customer_logout"),

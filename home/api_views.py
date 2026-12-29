@@ -1,4 +1,5 @@
 import json
+import time
 import logging
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -20,6 +21,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .models import BookingRescheduleRequest, Car, CarDealer, Customer, Location, Order
+from .assistant import MAX_MESSAGE_CHARS, generate_reply
 
 logger = logging.getLogger(__name__)
 
@@ -185,6 +187,39 @@ def csrf_token(request):
 def public_cars(request):
     cars = Car.objects.filter(is_available=True).select_related("location").order_by("id")
     return JsonResponse({"cars": [_car_data(car) for car in cars]})
+
+
+@require_POST
+def assistant_chat(request):
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Send a valid chat message."}, status=400)
+
+    message = strip_tags(str(data.get("message", ""))).strip()
+    if not message:
+        return JsonResponse({"error": "Type or dictate a question first."}, status=400)
+    if len(message) > MAX_MESSAGE_CHARS:
+        return JsonResponse({"error": "Keep each question under 1,200 characters."}, status=400)
+
+    now = time.time()
+    recent_requests = [stamp for stamp in request.session.get("rove_assistant_requests", []) if now - stamp < 60]
+    if len(recent_requests) >= 12:
+        return JsonResponse({"error": "You’ve reached the short-term chat limit. Please wait a minute and try again."}, status=429)
+    recent_requests.append(now)
+    request.session["rove_assistant_requests"] = recent_requests
+
+    history = data.get("history", [])
+    reply, error = generate_reply(message, history)
+    if error == "unconfigured":
+        return JsonResponse({"error": "The Rove assistant is not connected yet. Add GEMINI_API_KEY to the local server environment and restart Django."}, status=503)
+    if error == "configuration_error":
+        logger.error("Gemini assistant model configuration is invalid.")
+        return JsonResponse({"error": "The Rove assistant configuration needs attention."}, status=503)
+    if error == "rate_limited":
+        return JsonResponse({"error": "The AI service is at its current free usage limit. Please try again later."}, status=429)
+    if error:
+        return JsonResponse({"error": "The Rove assistant couldn’t get a reply just now. Please try again in a moment."}, status=502)
+    return JsonResponse({"reply": reply})
 
 
 @require_POST

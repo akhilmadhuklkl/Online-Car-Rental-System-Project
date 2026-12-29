@@ -39,14 +39,16 @@ When a user wants to book, the assistant should direct them to the existing car 
 ## Chat and voice behavior
 
 - Chat accepts typed questions and displays readable text answers.
-- Voice input uses the browser's speech recognition when available. The recognized text is shown before or as it is sent, and users can continue by typing if voice input is unavailable.
-- Spoken answers use browser text-to-speech after an explicit user action. Audio is not uploaded or stored by the application.
+- Voice input uses the browser's speech recognition when available. The recognized text is shown before it is sent, and users can continue by typing if voice input is unavailable. Browser providers may process speech input according to their own settings and policies.
+- Spoken answers use browser text-to-speech after an explicit user action. The application does not receive or store audio.
 - Users can stop listening, retry a voice request, or switch back to text.
 - The assistant shows a clear service message if the model or network is unavailable.
 
 ## Privacy and service boundaries
 
-- The model API key stays on the server and is configured outside source control.
+- Gemini is the initial model provider. The model name is configurable through `GEMINI_MODEL`.
+- The model API key stays on the server and is configured outside source control as `GEMINI_API_KEY`.
+- The Gemini free tier has quotas and current eligibility and model access must be checked in Google AI Studio. Google may use free-tier prompts and responses to improve its products.
 - Do not send passwords, authentication cookies, or unnecessary personal information to the model.
 - Keep chat history in the current browser session only for the initial implementation. Do not persist transcripts in the database.
 - Limit request size and request frequency, and avoid logging full user messages by default.

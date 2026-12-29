@@ -40,6 +40,23 @@ The fleet data is illustrative sample content. Booking records, customer account
 
 The Django app and Next.js frontend can be explored independently. The original server-rendered Django pages remain available through the Django routes, while the primary Rove experience is served by Next.js.
 
-## AI assistant plan
+## AI assistant
 
-The planned Rove assistant will answer questions about the demo fleet and rental flow through chat and browser voice controls. Its first implementation scope, data sources, privacy behavior, and boundaries are documented in [AI chatbot scope](docs/AI_CHATBOT_SCOPE.md).
+The Rove assistant answers questions about the demo fleet and rental flow through chat and browser voice controls. Its data sources, privacy behavior, and boundaries are documented in [AI chatbot scope](docs/AI_CHATBOT_SCOPE.md).
+
+### Connect Gemini for local AI replies
+
+The assistant uses the Gemini Developer API. Google AI Studio offers a limited free tier for eligible models, with quotas and terms that can change. Free-tier prompts and replies may be used by Google to improve its products, so this demo assistant sends only the question, recent chat turns, and public fleet details. Do not enter personal or account information.
+
+1. Create an API key in [Google AI Studio](https://aistudio.google.com/).
+2. In the same PowerShell terminal used to start Django, set the key without adding it to a project file:
+
+   ```powershell
+   $env:GEMINI_API_KEY = "paste-your-key-here"
+   $env:GEMINI_MODEL = "gemini-3.1-flash-lite"
+   python manage.py runserver 127.0.0.1:8001
+   ```
+
+3. Open the Next.js site and choose **Chat with Rove** from the circular menu. The key stays on the Django server and is never sent to the browser.
+
+The project includes [.env.example](.env.example) as a configuration reference. Django does not load `.env` files automatically, so use environment variables in the server terminal or a local environment manager. If no key is set, the chat panel remains available and gives a clear setup message when asked a question.

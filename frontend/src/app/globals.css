@@ -180,18 +180,24 @@ main { overflow: hidden; }
 .step-number { color: #829074; font-size: 9px; letter-spacing: .14em; }
 .step-card h3 { margin: 0 0 7px; font-family: var(--serif); font-weight: 400; font-size: 20px; }
 .step-card p { max-width: 260px; margin: 0; color: #777e74; font-size: 10px; line-height: 1.75; }
-.site-footer { padding: 44px clamp(24px, 6vw, 92px) 20px; background: #e9e9e0; }
-.footer-main { display: grid; grid-template-columns: minmax(220px, 1.2fr) minmax(180px, 1fr) auto; align-items: center; gap: 32px; padding-bottom: 33px; }
+.site-footer { padding: 0 clamp(24px, 6vw, 92px) 20px; background: #e9e9e0; }
+.footer-callout { min-height: 255px; display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; padding: clamp(42px, 6vw, 78px) 0 37px; border-bottom: 1px solid #d5d6cb; }
+.footer-kicker { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; color: #82985f; font-size: 9px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.footer-kicker > span { width: 20px; height: 1px; background: currentColor; }
+.footer-callout h2 { margin: 0; color: #f3f5f1; font-family: "Rove Poppins", "Arial Black", sans-serif; font-size: clamp(38px, 6.2vw, 76px); font-weight: 700; letter-spacing: -.075em; line-height: .98; }
+.footer-callout h2 em { color: #b8ff36; font-style: normal; font-weight: 400; }
+.footer-callout-description { margin: 16px 0 0; color: #a7b0a6; font-size: 12px; line-height: 1.6; }
+.footer-main { display: grid; grid-template-columns: 1.2fr 1fr 1fr; align-items: center; gap: 28px; padding: 27px 0 25px; }
 .brand-footer { font-size: 21px; }
 .brand-footer .brand-mark { width: 27px; height: 27px; font-size: 19px; }
 .footer-brand-block > p, .footer-location p { margin: 12px 0 0; color: #747b71; font-size: 11px; line-height: 1.6; }
-.footer-location { justify-self: center; }
-.footer-kicker { color: #82985f; font-size: 9px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
-.footer-location p { margin-top: 7px; }
-.footer-back-top { display: inline-flex; min-height: 42px; align-items: center; gap: 18px; padding: 0 15px; border: 1px solid #444c42; color: #e4e9e1; font-size: 10px; text-decoration: none; transition: border-color .2s ease, color .2s ease, background .2s ease; }
-.footer-back-top span { color: #b8ff36; font-size: 16px; transition: transform .2s ease; }
-.footer-back-top:hover { border-color: #b8ff36; color: #b8ff36; }
-.footer-back-top:hover span { transform: translateY(-3px); }
+.footer-meta-label { color: #82985f; font-size: 8px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.footer-location p, .footer-project-note p { margin-top: 7px; color: #d3d9d1; font-size: 10px; }
+.footer-project-note { justify-self: end; text-align: right; }
+.footer-back-top { flex: 0 0 auto; display: inline-flex; min-height: 50px; align-items: center; gap: 24px; padding: 0 18px; border: 1px solid #b8ff36; background: #b8ff36; color: #090b0a; font-size: 10px; font-weight: 700; text-decoration: none; transition: background .2s ease, color .2s ease, transform .2s ease; }
+.footer-back-top-arrow { font-size: 18px; transition: transform .2s ease; }
+.footer-back-top:hover { transform: translateY(-3px); background: #d0ff77; }
+.footer-back-top:hover .footer-back-top-arrow { transform: translateY(-3px); }
 .footer-bottom { display: flex; justify-content: space-between; gap: 16px; padding-top: 17px; border-top: 1px solid #d5d6cb; color: #82877e; font-size: 9px; }
 .footer-bottom span span { color: #82985f; margin-left: 4px; }
 
@@ -277,9 +283,11 @@ main { overflow: hidden; }
   .steps-heading h2 { font-size: 36px; }
   .steps-grid { grid-template-columns: 1fr; gap: 10px; margin-top: 32px; }
   .step-card { min-height: 178px; padding: 20px; }
-  .footer-main { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 24px 15px; padding-bottom: 25px; }
-  .footer-location { grid-column: 1; justify-self: start; }
-  .footer-back-top { grid-column: 2; grid-row: 1 / span 2; min-height: 38px; gap: 10px; padding-inline: 11px; font-size: 9px; }
+  .footer-callout { min-height: 0; align-items: flex-start; flex-direction: column; gap: 24px; padding: 42px 0 28px; }
+  .footer-callout h2 { font-size: clamp(37px, 10vw, 54px); }
+  .footer-callout-description { margin-top: 12px; font-size: 11px; }
+  .footer-main { grid-template-columns: 1fr 1fr; align-items: start; gap: 22px 14px; padding: 22px 0; }
+  .footer-project-note { justify-self: start; text-align: left; }
   .footer-bottom { gap: 12px; font-size: 8px; }
 }
 
@@ -543,9 +551,12 @@ body { font-family: "Rove Poppins", Poppins, Arial, sans-serif; }
 .site-footer { background: #050605; border-top: 1px solid #252b26; }
 .site-footer .brand-mark { border-color: #b8ff36; background: #b8ff36; color: #090b0a; }
 .site-footer .brand-period { color: #b8ff36; }
-.footer-brand-block > p, .footer-location p { color: #a7b0a6; }
-.footer-kicker { color: #b8ff36; }
-.footer-back-top { border-color: #343c35; color: #d8dfd6; }
+.footer-callout { border-color: #303630; }
+.footer-callout h2 { color: #f3f5f1; }
+.footer-callout h2 em { color: #b8ff36; }
+.footer-kicker, .footer-meta-label { color: #b8ff36; }
+.footer-brand-block > p, .footer-location p, .footer-project-note p { color: #a7b0a6; }
+.footer-back-top { border-color: #b8ff36; color: #090b0a; }
 .footer-bottom { border-color: #303630; color: #a0a99f; }
 .footer-bottom span span { color: #b8ff36; }
 

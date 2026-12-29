@@ -491,18 +491,29 @@ export default function LandingPage() {
       </div> : null}
 
       <footer className="site-footer">
+        <div className="footer-callout">
+          <div className="footer-callout-copy">
+            <p className="footer-kicker"><span aria-hidden="true" /> THE ROAD IS STILL YOURS</p>
+            <h2>Good roads are waiting.<br /><em>Take the scenic way.</em></h2>
+            <p className="footer-callout-description">A little more room for wherever the day takes you.</p>
+          </div>
+          <a className="footer-back-top" href="#top"><span>Back to top</span><span className="footer-back-top-arrow" aria-hidden="true">↑</span></a>
+        </div>
         <div className="footer-main">
           <div className="footer-brand-block">
             <Link href="/" className="brand brand-footer" aria-label="Rove home"><span className="brand-mark">r</span><span>rove<span className="brand-period">.</span></span></Link>
             <p>Thoughtful rides for the roads ahead.</p>
           </div>
           <div className="footer-location">
-            <span className="footer-kicker">Rooted in Kerala</span>
-            <p>Made for the miles that matter.</p>
+            <span className="footer-meta-label">Based in</span>
+            <p>Kerala, India</p>
           </div>
-          <a className="footer-back-top" href="#top">Back to top <span aria-hidden="true">↑</span></a>
+          <div className="footer-project-note">
+            <span className="footer-meta-label">Rove Mobility</span>
+            <p>Independent portfolio project</p>
+          </div>
         </div>
-        <div className="footer-bottom"><span>© 2026 Rove Mobility</span><span>Kerala, India <span aria-hidden="true">✳</span></span></div>
+        <div className="footer-bottom"><span>© 2026 Rove Mobility</span><span>Made for the miles that matter <span aria-hidden="true">✳</span></span></div>
       </footer>
     </main>
   );

@@ -52,8 +52,8 @@ main { overflow: hidden; }
 .brand-period { color: #66824f; }
 .desktop-nav, .header-actions { display: flex; align-items: center; }
 .desktop-nav { gap: clamp(24px, 3.2vw, 50px); margin-left: auto; margin-right: clamp(42px, 9vw, 136px); font-size: 12px; color: #4e554f; }
-.desktop-nav a, .header-login, .footer-links a { transition: color .2s ease; }
-.desktop-nav a:hover, .header-login:hover, .footer-links a:hover { color: #79944c; }
+.desktop-nav a, .header-login { transition: color .2s ease; }
+.desktop-nav a:hover, .header-login:hover { color: #79944c; }
 .header-actions { gap: 27px; font-size: 12px; }
 .button { border: 0; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; gap: 20px; min-height: 49px; padding: 0 22px; font-size: 12px; font-weight: 700; letter-spacing: .01em; transition: transform .2s ease, background .2s ease, color .2s ease; cursor: pointer; }
 .button:hover { transform: translateY(-2px); }
@@ -180,13 +180,19 @@ main { overflow: hidden; }
 .step-number { color: #829074; font-size: 9px; letter-spacing: .14em; }
 .step-card h3 { margin: 0 0 7px; font-family: var(--serif); font-weight: 400; font-size: 20px; }
 .step-card p { max-width: 260px; margin: 0; color: #777e74; font-size: 10px; line-height: 1.75; }
-.site-footer { padding: 40px clamp(24px, 6vw, 92px) 18px; background: #e9e9e0; }
-.footer-top { display: flex; align-items: center; gap: 28px; padding-bottom: 31px; }
+.site-footer { padding: 44px clamp(24px, 6vw, 92px) 20px; background: #e9e9e0; }
+.footer-main { display: grid; grid-template-columns: minmax(220px, 1.2fr) minmax(180px, 1fr) auto; align-items: center; gap: 32px; padding-bottom: 33px; }
 .brand-footer { font-size: 21px; }
 .brand-footer .brand-mark { width: 27px; height: 27px; font-size: 19px; }
-.footer-top > p { margin: 0; color: #747b71; font-family: var(--serif); font-size: 13px; font-style: italic; }
-.footer-links { display: flex; gap: 25px; margin-left: auto; color: #60675f; font-size: 10px; }
-.footer-bottom { display: flex; justify-content: space-between; padding-top: 15px; border-top: 1px solid #d5d6cb; color: #82877e; font-size: 9px; }
+.footer-brand-block > p, .footer-location p { margin: 12px 0 0; color: #747b71; font-size: 11px; line-height: 1.6; }
+.footer-location { justify-self: center; }
+.footer-kicker { color: #82985f; font-size: 9px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.footer-location p { margin-top: 7px; }
+.footer-back-top { display: inline-flex; min-height: 42px; align-items: center; gap: 18px; padding: 0 15px; border: 1px solid #444c42; color: #e4e9e1; font-size: 10px; text-decoration: none; transition: border-color .2s ease, color .2s ease, background .2s ease; }
+.footer-back-top span { color: #b8ff36; font-size: 16px; transition: transform .2s ease; }
+.footer-back-top:hover { border-color: #b8ff36; color: #b8ff36; }
+.footer-back-top:hover span { transform: translateY(-3px); }
+.footer-bottom { display: flex; justify-content: space-between; gap: 16px; padding-top: 17px; border-top: 1px solid #d5d6cb; color: #82877e; font-size: 9px; }
 .footer-bottom span span { color: #82985f; margin-left: 4px; }
 
 @media (max-width: 900px) {
@@ -271,10 +277,10 @@ main { overflow: hidden; }
   .steps-heading h2 { font-size: 36px; }
   .steps-grid { grid-template-columns: 1fr; gap: 10px; margin-top: 32px; }
   .step-card { min-height: 178px; padding: 20px; }
-  .footer-top { align-items: flex-start; flex-wrap: wrap; gap: 14px 20px; }
-  .footer-top > p { width: calc(100% - 135px); font-size: 11px; }
-  .footer-links { width: 100%; margin: 6px 0 0; flex-wrap: wrap; gap: 14px 21px; font-size: 9px; }
-  .footer-bottom { gap: 15px; font-size: 8px; }
+  .footer-main { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 24px 15px; padding-bottom: 25px; }
+  .footer-location { grid-column: 1; justify-self: start; }
+  .footer-back-top { grid-column: 2; grid-row: 1 / span 2; min-height: 38px; gap: 10px; padding-inline: 11px; font-size: 9px; }
+  .footer-bottom { gap: 12px; font-size: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -308,7 +314,7 @@ body { background: #fff; color: #111; font-family: Arial, Helvetica, sans-serif;
 .brand-mark { background: #111; color: #fff; border-radius: 0; transform: none; }
 .brand-period, .intro-copy h2 em, .fleet-heading h2 em, .steps-heading h2 em { color: #777; }
 .desktop-nav { color: #444; }
-.desktop-nav a:hover, .header-login:hover, .footer-links a:hover { color: #888; }
+.desktop-nav a:hover, .header-login:hover { color: #888; }
 .button { border-radius: 2px; text-transform: uppercase; letter-spacing: .08em; font-size: 10px; }
 .button-dark { color: #fff; background: #111; }
 .button-dark:hover { color: #111; background: #d9d9d6; }
@@ -367,7 +373,6 @@ body { background: #fff; color: #111; font-family: Arial, Helvetica, sans-serif;
 .site-footer { background: #111; color: #fff; }
 .site-footer .brand-mark { border: 1px solid #aaa; background: transparent; color: #fff; }
 .site-footer .brand-period { color: #aaa; }
-.footer-top > p, .footer-links { color: #c0c0bd; }
 .footer-bottom { border-color: #3c3c3c; color: #aaa; }
 .footer-bottom span span { color: #ddd; }
 .auth-page { background: radial-gradient(ellipse at 50% 25%, #ededeb 0, #fff 57%); }
@@ -451,7 +456,7 @@ body { font-family: "Rove Poppins", Poppins, Arial, sans-serif; }
 .brand-mark { color: #0b0e0c; background: #b8ff36; border-radius: 3px; transform: skew(-7deg); }
 .brand-period { color: #b8ff36; }
 .desktop-nav { color: #c3c9c2; }
-.desktop-nav a:hover, .header-login:hover, .footer-links a:hover { color: #b8ff36; }
+.desktop-nav a:hover, .header-login:hover { color: #b8ff36; }
 .header-login, .header-actions { color: #e2e6e0; }
 .button-dark { color: #080a08; background: #b8ff36; }
 .button-dark:hover { color: #080a08; background: #d1ff7c; }
@@ -538,7 +543,9 @@ body { font-family: "Rove Poppins", Poppins, Arial, sans-serif; }
 .site-footer { background: #050605; border-top: 1px solid #252b26; }
 .site-footer .brand-mark { border-color: #b8ff36; background: #b8ff36; color: #090b0a; }
 .site-footer .brand-period { color: #b8ff36; }
-.footer-top > p, .footer-links { color: #b8c0b6; }
+.footer-brand-block > p, .footer-location p { color: #a7b0a6; }
+.footer-kicker { color: #b8ff36; }
+.footer-back-top { border-color: #343c35; color: #d8dfd6; }
 .footer-bottom { border-color: #303630; color: #a0a99f; }
 .footer-bottom span span { color: #b8ff36; }
 

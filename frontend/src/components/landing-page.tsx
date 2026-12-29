@@ -434,7 +434,7 @@ export default function LandingPage() {
   }
 
   return (
-    <main>
+    <main id="top">
       <header className={`site-header landing-header ${headerAtTop ? "is-at-top" : "is-hidden"}`} aria-hidden={!headerAtTop}>
         <Link href="/" className="brand" aria-label="Rove home" tabIndex={headerAtTop ? undefined : -1}><span className="brand-mark">r</span><span>rove<span className="brand-period">.</span></span></Link>
       </header>
@@ -490,7 +490,20 @@ export default function LandingPage() {
         </section>
       </div> : null}
 
-      <footer className="site-footer"><div className="footer-top"><Link href="/" className="brand brand-footer"><span className="brand-mark">r</span><span>rove<span className="brand-period">.</span></span></Link><p>Made for the miles that matter.</p><div className="footer-links"><a href="#fleet">Explore cars</a><a href="/customer/login">Customer login</a></div></div><div className="footer-bottom"><span>© 2026 Rove Mobility. Made for the journey.</span><span>Kerala, India <span aria-hidden="true">✳</span></span></div></footer>
+      <footer className="site-footer">
+        <div className="footer-main">
+          <div className="footer-brand-block">
+            <Link href="/" className="brand brand-footer" aria-label="Rove home"><span className="brand-mark">r</span><span>rove<span className="brand-period">.</span></span></Link>
+            <p>Thoughtful rides for the roads ahead.</p>
+          </div>
+          <div className="footer-location">
+            <span className="footer-kicker">Rooted in Kerala</span>
+            <p>Made for the miles that matter.</p>
+          </div>
+          <a className="footer-back-top" href="#top">Back to top <span aria-hidden="true">↑</span></a>
+        </div>
+        <div className="footer-bottom"><span>© 2026 Rove Mobility</span><span>Kerala, India <span aria-hidden="true">✳</span></span></div>
+      </footer>
     </main>
   );
 }

@@ -300,7 +300,7 @@ function VehicleCard({ vehicle, isBooked = false, pickupDate = "", returnDate = 
           {vehicle.fuelType ? <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5.5 13h5l-1 8 9-12h-5l1-6Z" /></svg>{vehicle.fuelType}</span> : null}
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>{vehicle.location}</span>
         </div>
-        {isBooked ? <span className="vehicle-book-cta is-unavailable" aria-disabled="true">Booked for these dates</span> : <a className="vehicle-book-cta" href={`/customer/login?${bookingQuery.toString()}`}>Book this car <ArrowIcon /></a>}
+        {isBooked ? <span className="vehicle-book-cta is-unavailable" aria-disabled="true">Booked for these dates</span> : <a className="vehicle-book-cta" href={`/customer/login?${bookingQuery.toString()}`}>View car <ArrowIcon /></a>}
         {!vehicle.studioImage && vehicle.imageCredit && vehicle.imageSourceUrl ? <span className="photo-credit">Photo: <a href={vehicle.imageSourceUrl} target="_blank" rel="noreferrer">{vehicle.imageCredit} · {vehicle.imageLicense}</a>{vehicle.imageAttributionUrl ? <> · <a href={vehicle.imageAttributionUrl} target="_blank" rel="noreferrer">license</a></> : null}{vehicle.imageIsIllustrative ? " · representative" : ""}</span> : null}
       </div>
     </article>

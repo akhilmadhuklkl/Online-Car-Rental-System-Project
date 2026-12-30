@@ -39,12 +39,13 @@ async function sendAssistantMessage(message: string, history: ChatMessage[]) {
   }
   if (!csrf.csrfToken) throw new Error("Could not prepare a secure chat request. Please try again.");
   let response: Response;
+  const safeHistory = history.filter((item, index) => !item.failed && !(item.role === "user" && history[index + 1]?.failed));
   try {
     response = await fetch("/api/backend-proxy/api/assistant/chat", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-CSRFToken": csrf.csrfToken },
-      body: JSON.stringify({ message, history: history.slice(-8).map(({ role, text }) => ({ role, text })) }),
+      body: JSON.stringify({ message, history: safeHistory.slice(-8).map(({ role, text }) => ({ role, text })) }),
     });
   } catch {
     throw new Error("Rove couldn’t connect. Check your connection and try again.");
@@ -131,15 +132,14 @@ export default function RoveAssistant({ open, onClose }: { open: boolean; onClos
     if (!failedQuestion || failedQuestion.role !== "user" || !messages[failedIndex]?.failed) return;
 
     const history = messages.slice(0, failedIndex - 1);
-    setMessages([...history, failedQuestion]);
     setDraft("");
     setVoiceMessage("");
     setLoading(true);
     try {
       const reply = await sendAssistantMessage(failedQuestion.text, history);
-      setMessages((current) => [...current, { role: "assistant", text: reply }]);
+      setMessages((current) => current.map((message, index) => index === failedIndex ? { role: "assistant", text: reply } : message));
     } catch (error) {
-      setMessages((current) => [...current, { role: "assistant", text: error instanceof Error ? error.message : "The assistant couldn’t reply just now.", failed: true }]);
+      setMessages((current) => current.map((message, index) => index === failedIndex ? { role: "assistant", text: error instanceof Error ? error.message : "The assistant couldn’t reply just now.", failed: true } : message));
     } finally {
       setLoading(false);
     }

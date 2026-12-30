@@ -47,6 +47,7 @@ When a user wants to book, the assistant should direct them to the existing car 
 - Spoken answers use browser text-to-speech after an explicit user action. Users can stop an active spoken reply from its control. The application does not receive or store audio.
 - Users can stop speech recognition, retry a voice request, or switch back to text.
 - The assistant shows a clear service message if the model or network is unavailable.
+- Failed replies can be retried without removing later chat turns. Temporary service-error messages are excluded from the conversation sent to the model.
 
 ## Privacy and service boundaries
 

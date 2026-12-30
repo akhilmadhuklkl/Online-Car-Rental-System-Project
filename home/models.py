@@ -65,6 +65,7 @@ class Order(models.Model):
     return_date = models.DateField(null=True, blank=True)
     is_complete = models.BooleanField(default=False)
     is_cancelled = models.BooleanField(default=False)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
     daily_rate = models.CharField(max_length=10, blank=True)
     requested_pickup_date = models.DateField(null=True, blank=True)
     requested_return_date = models.DateField(null=True, blank=True)

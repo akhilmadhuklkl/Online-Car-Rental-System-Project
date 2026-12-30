@@ -1447,6 +1447,19 @@ svg {
 .customer-past-list article > span:first-child { color: #839183; font-size: 9px; }
 .customer-past-list article > strong { color: #e8eee5; }
 .customer-cancelled-section .customer-past-list article > span:last-child { color: #d7a698; }
+.customer-cancelled-table-wrap { margin-top: 14px; overflow-x: auto; border: 1px solid #2d372e; border-radius: 10px; background: #101511; scrollbar-color: #526344 #101511; }
+.customer-cancelled-table { width: 100%; min-width: 910px; border-collapse: collapse; text-align: left; font-size: 10px; }
+.customer-cancelled-table th { padding: 13px 14px; border-bottom: 1px solid #39443a; background: #151c16; color: #a8b3a5; font-size: 8px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; }
+.customer-cancelled-table td { padding: 14px; border-bottom: 1px solid #29312a; color: #b8c1b7; line-height: 1.5; vertical-align: middle; }
+.customer-cancelled-table tbody tr:last-child td { border-bottom: 0; }
+.customer-cancelled-table .customer-cancelled-id { color: #829082; font-size: 9px; white-space: nowrap; }
+.customer-cancelled-table .customer-cancelled-car { color: #edf2e9; font-weight: 700; white-space: nowrap; }
+.customer-cancelled-table td:nth-child(3), .customer-cancelled-table td:nth-child(7) { white-space: nowrap; }
+.customer-cancelled-table td:nth-child(5) strong { display: block; color: #e8eee5; font-size: 11px; white-space: nowrap; }
+.customer-cancelled-table td:nth-child(5) small { display: block; margin-top: 4px; color: #879387; font-size: 8px; white-space: nowrap; }
+.customer-cancelled-status { display: inline-flex; padding: 5px 9px; border: 1px solid #66453f; border-radius: 999px; background: #281b18; color: #e0a99c; font-size: 8px; font-weight: 700; }
+.customer-cancelled-history-row td { padding: 0 14px; }
+.customer-cancelled-history-row .booking-reschedule-history { border-top: 0; }
 .customer-account-footer { border-top: 1px solid #252d26; background: #080b09; }
 .customer-account-footer .footer-bottom { max-width: 1120px; min-height: 66px; color: #829082; font-size: 9px; }
 

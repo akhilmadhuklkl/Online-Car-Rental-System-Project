@@ -589,6 +589,9 @@ class CustomerAccessApiTests(TestCase):
 
         cancel_response = self.client.post(reverse("api_cancel_customer_booking", args=[booking_id]))
         self.assertEqual(cancel_response.status_code, 200)
+        booking_payload = self.client.get(reverse("api_customer_bookings")).json()["bookings"][0]
+        self.assertIsNotNone(booking_payload["cancelled_at"])
+        self.assertTrue(booking_payload["is_cancelled"])
         car.refresh_from_db()
         dealer.refresh_from_db()
         self.assertTrue(car.is_available)

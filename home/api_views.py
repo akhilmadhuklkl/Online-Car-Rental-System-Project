@@ -456,6 +456,7 @@ def customer_bookings_api(request, customer):
                 "rent": order.rent,
                 "is_complete": order.is_complete,
                 "is_cancelled": order.is_cancelled,
+                "cancelled_at": order.cancelled_at.isoformat() if order.cancelled_at else None,
                 "status": _booking_status(order),
                 "requested_pickup_date": order.requested_pickup_date.isoformat() if order.requested_pickup_date else None,
                 "requested_return_date": order.requested_return_date.isoformat() if order.requested_return_date else None,
@@ -668,11 +669,12 @@ def cancel_customer_booking(request, customer, order_id):
             return JsonResponse({"error": "Bookings can only be cancelled before the pickup date."}, status=409)
 
         order.is_cancelled = True
+        order.cancelled_at = timezone.now()
         BookingRescheduleRequest.objects.filter(order=order, status="pending").update(status="cancelled", decided_at=timezone.now())
         order.reschedule_status = ""
         order.requested_pickup_date = None
         order.requested_return_date = None
-        order.save(update_fields=["is_cancelled", "reschedule_status", "requested_pickup_date", "requested_return_date"])
+        order.save(update_fields=["is_cancelled", "cancelled_at", "reschedule_status", "requested_pickup_date", "requested_return_date"])
         car = Car.objects.select_for_update().get(pk=order.car_id)
         car.is_available = True
         car.save(update_fields=["is_available"])
@@ -750,6 +752,7 @@ def dealer_dashboard(request, dealer):
             "rent": order.rent,
             "is_complete": order.is_complete,
             "is_cancelled": order.is_cancelled,
+            "cancelled_at": order.cancelled_at.isoformat() if order.cancelled_at else None,
             "status": _booking_status(order),
             "requested_pickup_date": order.requested_pickup_date.isoformat() if order.requested_pickup_date else None,
             "requested_return_date": order.requested_return_date.isoformat() if order.requested_return_date else None,

@@ -86,8 +86,8 @@ export default function AuthScreen({ audience, mode }: AuthScreenProps) {
       if (isHost) {
         router.push("/dealer/dashboard");
       } else {
-        const selectedCar = new URLSearchParams(window.location.search).get("car");
-        router.push(`/customer/bookings${selectedCar ? `?car=${encodeURIComponent(selectedCar)}` : ""}`);
+        const bookingDetails = new URLSearchParams(window.location.search);
+        router.push(`/customer/bookings${bookingDetails.size ? `?${bookingDetails.toString()}` : ""}`);
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Unable to reach the sign-in service. Try again.";

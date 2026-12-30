@@ -228,8 +228,8 @@ export default function CustomerBookings() {
   const refresh = useCallback(async () => {
     const sessionResponse = await fetch("/api/backend-proxy/api/customer/session", { credentials: "same-origin", cache: "no-store" });
     if (!sessionResponse.ok) {
-      const car = new URLSearchParams(window.location.search).get("car");
-      router.replace(`/customer/login${car ? `?car=${encodeURIComponent(car)}` : ""}`);
+      const bookingDetails = new URLSearchParams(window.location.search);
+      router.replace(`/customer/login${bookingDetails.size ? `?${bookingDetails.toString()}` : ""}`);
       return;
     }
     const session = await sessionResponse.json();
@@ -251,8 +251,17 @@ export default function CustomerBookings() {
       }
       return shuffleCars(nextCars);
     });
-    const preferred = new URLSearchParams(window.location.search).get("car");
+    const bookingDetails = new URLSearchParams(window.location.search);
+    const preferred = bookingDetails.get("car");
     if (preferred && carData.cars.some((car: AvailableCar) => String(car.id) === preferred)) setSelectedId(preferred);
+    const requestedPickup = bookingDetails.get("pickup_date") ?? "";
+    const requestedReturn = bookingDetails.get("return_date") ?? "";
+    const requestedDays = rentalDaysBetween(requestedPickup, requestedReturn);
+    if (requestedPickup >= localDateISO() && requestedDays > 0 && requestedDays <= 365) {
+      setPickupDate(requestedPickup);
+      setReturnDate(requestedReturn);
+    }
+    if (bookingDetails.size) router.replace("/customer/bookings#book-drive", { scroll: false });
   }, [router]);
 
   useEffect(() => {

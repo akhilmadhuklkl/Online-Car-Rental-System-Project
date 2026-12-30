@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from CarRental.local_env import load_local_env
 from .assistant import _fleet_context
-from .models import Car, CarDealer, Customer, Location
+from .models import Car, CarDealer, Customer, Location, Order
 
 
 class AssistantApiTests(TestCase):
@@ -378,6 +378,57 @@ class PublicFleetApiTests(TestCase):
         self.assertEqual(car["city"], "Kochi")
         self.assertEqual(car["image"], "https://example.test/demo-car.png")
         self.assertEqual(car["fuel_type"], "Petrol")
+
+    def test_public_car_history_shows_only_anonymized_completed_rental_timeline(self):
+        location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="history-dealer@example.test")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        car = Car.objects.create(
+            name="History demo car",
+            car_dealer=dealer,
+            capacity="5",
+            location=location,
+            rent="1800",
+            is_demo=True,
+        )
+        customer = User.objects.create_user(
+            username="private-customer@example.test",
+            first_name="Private",
+            last_name="Customer",
+        )
+        pickup = timezone.localdate() - timedelta(days=8)
+        returned = pickup + timedelta(days=3)
+        Order.objects.create(
+            user=customer,
+            car_dealer=dealer,
+            car=car,
+            rent="5400",
+            days="3",
+            pickup_date=pickup,
+            return_date=returned,
+            is_complete=True,
+        )
+
+        response = self.client.get(reverse("api_public_car_history", args=[car.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        rental = response.json()["last_rental"]
+        self.assertEqual(rental["pickup_date"], pickup.isoformat())
+        self.assertEqual(rental["return_date"], returned.isoformat())
+        self.assertEqual(rental["renter_label"], "Previous customer · identity protected")
+        self.assertNotIn("Private", response.content.decode())
+        self.assertNotIn("email", rental)
+
+    def test_public_car_history_returns_empty_when_no_completed_rental_exists(self):
+        location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="empty-history-dealer@example.test")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        car = Car.objects.create(name="New demo car", car_dealer=dealer, capacity="5", location=location, rent="1800")
+
+        response = self.client.get(reverse("api_public_car_history", args=[car.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()["last_rental"])
 
 
 class CustomerAccessApiTests(TestCase):

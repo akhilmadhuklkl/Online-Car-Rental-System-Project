@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import RoveAssistant from "./rove-assistant";
 import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 
@@ -39,6 +39,11 @@ function shuffleFleet<T>(items: T[]): T[] {
     [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
   }
   return shuffled;
+}
+
+function formatTripDate(value: string) {
+  const date = new Date(`${value}T00:00:00`);
+  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(date);
 }
 
 function localDateISO(date = new Date()) {
@@ -281,12 +286,122 @@ function CarShowcase() {
   );
 }
 
-function VehicleCard({ vehicle, isBooked = false, pickupDate = "", returnDate = "" }: { vehicle: Vehicle; isBooked?: boolean; pickupDate?: string; returnDate?: string }) {
+type PublicRentalHistory = { pickup_date: string; return_date: string; renter_label: string } | null;
+
+function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDate, returnDate, onClose }: { vehicle: Vehicle; isBooked: boolean; availabilityChecked: boolean; pickupDate: string; returnDate: string; onClose: () => void }) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const [history, setHistory] = useState<PublicRentalHistory>();
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyUnavailable, setHistoryUnavailable] = useState(false);
+  const requestedDays = rentalDaysBetween(pickupDate, returnDate);
+  const validDates = requestedDays > 0 && requestedDays <= 365;
   const bookingQuery = new URLSearchParams({ car: String(vehicle.id) });
-  if (pickupDate && returnDate) {
+  if (validDates) {
     bookingQuery.set("pickup_date", pickupDate);
     bookingQuery.set("return_date", returnDate);
   }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`/api/backend-proxy/api/cars/${vehicle.id}/history`, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error("Rental history unavailable");
+        if (!controller.signal.aborted) setHistory(result.last_rental ?? null);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (!controller.signal.aborted) setHistoryUnavailable(true);
+      })
+      .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
+    return () => controller.abort();
+  }, [vehicle.id]);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.body.style.overflow = "hidden";
+    const focusTask = window.setTimeout(() => dialogRef.current?.querySelector<HTMLButtonElement>(".vehicle-detail-close")?.focus(), 0);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], [tabindex]:not([tabindex='-1'])");
+      if (!focusable?.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTask);
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+      previouslyFocused?.focus();
+    };
+  }, [onClose]);
+
+  return (
+    <div className="vehicle-detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section ref={dialogRef} className="vehicle-detail-modal" role="dialog" aria-modal="true" aria-labelledby="vehicle-detail-title" tabIndex={-1}>
+        <button className="vehicle-detail-close" type="button" aria-label="Close car details" onClick={onClose}>×</button>
+        <div className="vehicle-detail-hero">
+          <div className={`vehicle-detail-image ${vehicle.studioImage ? "vehicle-visual-studio" : ""}`}>
+            {vehicle.studioImage ? <div className="vehicle-image vehicle-image-studio" role="img" aria-label={`${vehicle.name}, illustrative studio render`} style={{ backgroundImage: `url("${vehicle.studioImage}")`, backgroundPosition: vehicle.studioPosition }} /> : <Image src={vehicle.image} alt={`${vehicle.name} rental car`} fill unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 760px) 94vw, 52vw" className="vehicle-image" />}
+            <span className="vehicle-detail-image-caption">ROVE / FLEET SPOTLIGHT</span>
+          </div>
+          <div className="vehicle-detail-summary">
+            <p className="eyebrow"><span className="eyebrow-line" /> YOUR NEXT DRIVE</p>
+            <p className="vehicle-detail-category">{vehicle.category}{vehicle.modelYear ? ` · ${vehicle.modelYear}` : ""}</p>
+            <h2 id="vehicle-detail-title">{vehicle.name}</h2>
+            <p className="vehicle-detail-location">{vehicle.location}, India</p>
+            <div className="vehicle-detail-rate"><strong>₹{vehicle.price.toLocaleString("en-IN")}</strong><span>per day</span></div>
+            <div className={`vehicle-detail-availability ${isBooked ? "unavailable" : ""}`} role="status">
+              <span aria-hidden="true">{isBooked ? "●" : "●"}</span>
+              {isBooked ? "Booked for your selected dates" : availabilityChecked ? "Available for your selected dates" : "Choose dates to check availability"}
+            </div>
+            {validDates ? <div className="vehicle-detail-trip"><span>{formatTripDate(pickupDate)} <b>→</b> {formatTripDate(returnDate)}</span><strong>{requestedDays} {requestedDays === 1 ? "day" : "days"} · ₹{(requestedDays * vehicle.price).toLocaleString("en-IN")}</strong></div> : <p className="vehicle-detail-trip-hint">Pick-up and return dates can be added in the booking planner.</p>}
+          </div>
+        </div>
+        <div className="vehicle-detail-body">
+          <section className="vehicle-detail-spec-section" aria-labelledby="vehicle-spec-heading">
+            <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">THE DETAILS</p><h3 id="vehicle-spec-heading">Built for your kind of trip.</h3></div><span>ROVE / {String(vehicle.id).padStart(3, "0")}</span></div>
+            <div className="vehicle-detail-spec-grid">
+              <div><span>BODY STYLE</span><strong>{vehicle.category}</strong></div>
+              <div><span>SEATS</span><strong>{vehicle.seats} passengers</strong></div>
+              <div><span>POWER</span><strong>{vehicle.fuelType || "Not listed"}</strong></div>
+              <div><span>PICK-UP CITY</span><strong>{vehicle.location}</strong></div>
+            </div>
+          </section>
+          <section className="vehicle-detail-history" aria-labelledby="vehicle-history-heading">
+            <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">A LITTLE HISTORY</p><h3 id="vehicle-history-heading">The last trip.</h3></div><span>RENTER PRIVACY FIRST</span></div>
+            {historyLoading ? <p className="vehicle-detail-history-empty" role="status">Checking the car’s recent rental timeline…</p> : historyUnavailable ? <p className="vehicle-detail-history-empty">The recent rental timeline is temporarily unavailable. Customer details remain private.</p> : history ? <>
+              <p className="vehicle-detail-renter">{history.renter_label}</p>
+              <ol className="vehicle-detail-timeline">
+                <li><span className="vehicle-detail-timeline-dot" /><div><strong>Picked up</strong><time dateTime={history.pickup_date}>{formatTripDate(history.pickup_date)}</time></div></li>
+                <li><span className="vehicle-detail-timeline-dot" /><div><strong>Returned</strong><time dateTime={history.return_date}>{formatTripDate(history.return_date)}</time></div></li>
+              </ol>
+            </> : <p className="vehicle-detail-history-empty">No completed rental is recorded yet. This car may be ready for its first Rove trip.</p>}
+          </section>
+          <div className="vehicle-detail-footer">
+            <p>Transparent daily pricing. Your final dates and rental total are reviewed before confirmation.</p>
+            {isBooked ? <button className="vehicle-detail-book is-unavailable" type="button" disabled>Unavailable for these dates</button> : <a className="vehicle-detail-book" href={`/customer/bookings?${bookingQuery.toString()}`}>Book this car <ArrowIcon /></a>}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function VehicleCard({ vehicle, isBooked = false, onView }: { vehicle: Vehicle; isBooked?: boolean; onView: (vehicle: Vehicle) => void }) {
   return (
     <article className={`vehicle-card ${isBooked ? "is-booked" : ""}`}>
       <div className={`vehicle-visual ${vehicle.studioImage ? "vehicle-visual-studio" : ""}`} style={vehicle.studioImage ? undefined : { backgroundColor: vehicle.accent }}>
@@ -300,7 +415,7 @@ function VehicleCard({ vehicle, isBooked = false, pickupDate = "", returnDate = 
           {vehicle.fuelType ? <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5.5 13h5l-1 8 9-12h-5l1-6Z" /></svg>{vehicle.fuelType}</span> : null}
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>{vehicle.location}</span>
         </div>
-        {isBooked ? <span className="vehicle-book-cta is-unavailable" aria-disabled="true">Booked for these dates</span> : <a className="vehicle-book-cta" href={`/customer/login?${bookingQuery.toString()}`}>View car <ArrowIcon /></a>}
+        {isBooked ? <span className="vehicle-book-cta is-unavailable" aria-disabled="true">Booked for these dates</span> : <button className="vehicle-book-cta" type="button" onClick={() => onView(vehicle)}>View car <ArrowIcon /></button>}
         {!vehicle.studioImage && vehicle.imageCredit && vehicle.imageSourceUrl ? <span className="photo-credit">Photo: <a href={vehicle.imageSourceUrl} target="_blank" rel="noreferrer">{vehicle.imageCredit} · {vehicle.imageLicense}</a>{vehicle.imageAttributionUrl ? <> · <a href={vehicle.imageAttributionUrl} target="_blank" rel="noreferrer">license</a></> : null}{vehicle.imageIsIllustrative ? " · representative" : ""}</span> : null}
       </div>
     </article>
@@ -320,6 +435,7 @@ export default function LandingPage() {
   const [today, setToday] = useState("");
   const [dateAvailability, setDateAvailability] = useState<{ key: string; ids: Set<number> } | null>(null);
   const [dateAvailabilityErrorKey, setDateAvailabilityErrorKey] = useState("");
+  const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
   const [headerAtTop, setHeaderAtTop] = useState(true);
   useEffect(() => {
     const task = window.setTimeout(() => setToday(localDateISO()), 0);
@@ -436,6 +552,8 @@ export default function LandingPage() {
     document.getElementById("fleet")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  const closeVehicleModal = useCallback(() => setSelectedVehicle(null), []);
+
   return (
     <main id="top">
       <header className={`site-header landing-header ${headerAtTop ? "is-at-top" : "is-hidden"}`} aria-hidden={!headerAtTop}>
@@ -478,7 +596,7 @@ export default function LandingPage() {
         <div className="fleet-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> THE GOOD GARAGE</p><h2>Find your <em>kind</em> of ride.</h2></div></div>
         <div className="fleet-toolbar"><div className="category-tabs" role="group" aria-label="Filter by car type">{categories.map((item) => <button className={`category-tab ${category === item ? "active" : ""}`} type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="fleet-search"><span aria-hidden="true">⌕</span><input aria-label="Search cars by name, type or city" placeholder="Search cars or cities" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label></div>
         <div className="fuel-filter-tabs" role="group" aria-label="Filter by fuel type">{fuelFilters.map((item) => { const count = item === "All fuels" ? new Set(catalog.map((car) => `${car.name}:${car.fuelType}`)).size : new Set(catalog.filter((car) => car.fuelType?.toLowerCase() === item.toLowerCase()).map((car) => `${car.name}:${car.fuelType}`)).size; return <button className={`fuel-filter ${fuelFilter === item ? "active" : ""}`} type="button" key={item} aria-pressed={fuelFilter === item} onClick={() => setFuelFilter(item)}>{item}<span className="fuel-filter-count">{count}</span></button>; })}</div>
-        {!catalogLoaded ? <div className="vehicle-loading" role="status">Loading the demo fleet…</div> : shownVehicles.length > 0 ? <div className="vehicle-grid">{shownVehicles.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(vehicle.id)} pickupDate={pickupDate} returnDate={returnDate} />)}</div> : <div className="empty-state"><span>⌕</span><h3>No rides found just yet</h3><p>Try another city or clear your filters to see the full fleet.</p><button className="text-link" type="button" onClick={() => { setQuery(""); setLocation(""); setCategory("All cars"); setFuelFilter("All fuels"); }}>Clear filters <ArrowIcon /></button></div>}
+        {!catalogLoaded ? <div className="vehicle-loading" role="status">Loading the demo fleet…</div> : shownVehicles.length > 0 ? <div className="vehicle-grid">{shownVehicles.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(vehicle.id)} onView={setSelectedVehicle} />)}</div> : <div className="empty-state"><span>⌕</span><h3>No rides found just yet</h3><p>Try another city or clear your filters to see the full fleet.</p><button className="text-link" type="button" onClick={() => { setQuery(""); setLocation(""); setCategory("All cars"); setFuelFilter("All fuels"); }}>Clear filters <ArrowIcon /></button></div>}
         {diversifiedListings.length > fleetPageSize ? <nav className="fleet-pagination" aria-label="Homepage fleet pages">
           <p aria-live="polite">Showing <strong>{(currentFleetPage - 1) * fleetPageSize + 1}–{Math.min(currentFleetPage * fleetPageSize, diversifiedListings.length)}</strong> of <strong>{diversifiedListings.length}</strong> cars</p>
           <div className="fleet-pagination-controls">
@@ -490,6 +608,8 @@ export default function LandingPage() {
           </div>
         </nav> : null}
       </section>
+
+      {selectedVehicle ? <VehicleDetailsModal vehicle={selectedVehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(selectedVehicle.id)} availabilityChecked={currentAvailableIds !== null} pickupDate={pickupDate} returnDate={returnDate} onClose={closeVehicleModal} /> : null}
 
       <footer className="site-footer">
         <div className="footer-callout">

@@ -55,6 +55,7 @@ When a user wants to book, the assistant should direct them to the existing car 
 - The model API key stays on the server and is configured outside source control as `GEMINI_API_KEY`.
 - The Gemini free tier has quotas and current eligibility and model access must be checked in Google AI Studio. Google may use free-tier prompts and responses to improve its products.
 - Do not send passwords, authentication cookies, or unnecessary personal information to the model.
+- Block common email addresses and Indian phone numbers in both the chat interface and API before a model request is made.
 - Keep chat history in the current browser session only for the initial implementation. Do not persist transcripts in the database.
 - Limit request size and request frequency, and avoid logging full user messages by default.
 - Show that fleet listings and prices are portfolio demo data where appropriate.

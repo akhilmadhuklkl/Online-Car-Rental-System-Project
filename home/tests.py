@@ -43,6 +43,19 @@ class AssistantApiTests(TestCase):
         self.assertEqual(empty.status_code, 400)
         self.assertEqual(too_long.status_code, 400)
 
+    @patch("home.api_views.generate_reply")
+    def test_assistant_blocks_contact_details_in_message_or_history(self, mock_reply):
+        url = reverse("api_assistant_chat")
+        cases = [
+            {"message": "Email me at driver@example.com"},
+            {"message": "Can you help me?", "history": [{"role": "user", "text": "Call me at +91 98765 43210"}]},
+        ]
+        for payload in cases:
+            response = self.client.post(url, data=json.dumps(payload), content_type="application/json")
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("For your privacy", response.json()["error"])
+        mock_reply.assert_not_called()
+
     @patch.dict(os.environ, {}, clear=False)
     def test_assistant_explains_when_provider_key_is_not_configured(self):
         os.environ.pop("GEMINI_API_KEY", None)

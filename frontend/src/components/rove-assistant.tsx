@@ -22,6 +22,7 @@ type SpeechWindow = Window & {
 };
 
 const starterQuestions = ["Which cars are available in Kochi?", "What fuel types are in the fleet?", "How do I book a car?"];
+const contactDetailsPattern = /(?<![\w.+-])[\w.+-]+@[\w.-]+\.[a-z]{2,}(?![\w.-])|(?<!\d)(?:\+?91[\s().-]*)?[6-9](?:[\s().-]*\d){9}(?!\d)/i;
 
 async function sendAssistantMessage(message: string, history: ChatMessage[]) {
   let csrfResponse: Response;
@@ -111,6 +112,10 @@ export default function RoveAssistant({ open, onClose }: { open: boolean; onClos
   async function sendMessage(rawMessage: string) {
     const message = rawMessage.trim();
     if (!message || loading) return;
+    if (contactDetailsPattern.test(message)) {
+      setVoiceMessage("For your privacy, remove email addresses and phone numbers before sending your question.");
+      return;
+    }
     const nextMessages: ChatMessage[] = [...messages, { role: "user", text: message }];
     setMessages(nextMessages);
     setDraft("");

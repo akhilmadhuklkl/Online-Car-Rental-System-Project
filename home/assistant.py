@@ -19,6 +19,10 @@ MAX_MESSAGE_CHARS = 1200
 MAX_HISTORY_ITEMS = 8
 MAX_HISTORY_CHARS = 1200
 MAX_CONTEXT_CARS = 12
+CONTACT_DETAILS_PATTERN = re.compile(
+    r"(?i)(?<![\w.+-])[\w.+-]+@[\w.-]+\.[a-z]{2,}(?![\w.-])|"
+    r"(?<!\d)(?:\+?91[\s().-]*)?[6-9](?:[\s().-]*\d){9}(?!\d)"
+)
 SEARCH_STOP_WORDS = {
     "a", "an", "and", "are", "available", "car", "cars", "find", "for", "in", "is", "me", "of", "on",
     "please", "show", "the", "to", "with", "which", "what", "where", "can", "i", "we", "do", "have",
@@ -210,6 +214,10 @@ def _history_contents(history):
         if text:
             contents.append({"role": "model" if item["role"] == "assistant" else "user", "parts": [{"text": text}]})
     return contents
+
+
+def contains_contact_details(value):
+    return bool(CONTACT_DETAILS_PATTERN.search(str(value or "")))
 
 
 def generate_reply(message, history):

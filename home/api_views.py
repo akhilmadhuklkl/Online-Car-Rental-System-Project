@@ -21,7 +21,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .models import BookingRescheduleRequest, Car, CarDealer, Customer, Location, Order
-from .assistant import MAX_MESSAGE_CHARS, generate_reply
+from .assistant import MAX_MESSAGE_CHARS, contains_contact_details, generate_reply
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +201,15 @@ def assistant_chat(request):
     if len(message) > MAX_MESSAGE_CHARS:
         return JsonResponse({"error": "Keep each question under 1,200 characters."}, status=400)
 
+    history = data.get("history", [])
+    if contains_contact_details(message) or (
+        isinstance(history, list)
+        and any(isinstance(item, dict) and contains_contact_details(item.get("text")) for item in history)
+    ):
+        return JsonResponse({
+            "error": "For your privacy, remove email addresses and phone numbers before sending your question.",
+        }, status=400)
+
     now = time.time()
     recent_requests = [stamp for stamp in request.session.get("rove_assistant_requests", []) if now - stamp < 60]
     if len(recent_requests) >= 12:
@@ -208,7 +217,6 @@ def assistant_chat(request):
     recent_requests.append(now)
     request.session["rove_assistant_requests"] = recent_requests
 
-    history = data.get("history", [])
     reply, error = generate_reply(message, history)
     if error == "unconfigured":
         return JsonResponse({"error": "The Rove assistant is not connected yet. Add GEMINI_API_KEY to the local server environment and restart Django."}, status=503)

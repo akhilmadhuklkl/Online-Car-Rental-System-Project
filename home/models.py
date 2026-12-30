@@ -71,6 +71,21 @@ class Order(models.Model):
     reschedule_status = models.CharField(max_length=10, choices=RESCHEDULE_STATUSES, blank=True, default="")
 
 
+class CarReview(models.Model):
+    order = models.OneToOneField(Order, on_delete=models.CASCADE, related_name="car_review")
+    display_name = models.CharField(max_length=60)
+    rating = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    comment = models.TextField(max_length=600)
+    public_consent = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.order.car.name} review by {self.display_name}"
+
+
 class BookingRescheduleRequest(models.Model):
     STATUSES = [
         ("pending", "Pending dealer review"),

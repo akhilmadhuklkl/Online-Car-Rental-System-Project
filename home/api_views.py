@@ -23,7 +23,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .models import BookingRescheduleRequest, Car, CarDealer, Customer, Location, Order
+from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, Location, Order
 from .assistant import MAX_MESSAGE_CHARS, contains_contact_details, generate_reply
 
 logger = logging.getLogger(__name__)
@@ -274,6 +274,62 @@ def public_car_history(request, car_id):
     return JsonResponse({"rentals": rentals})
 
 
+@require_GET
+def public_car_reviews(request, car_id):
+    if not Car.objects.filter(pk=car_id).exists():
+        return JsonResponse({"error": "Car not found."}, status=404)
+    reviews = CarReview.objects.filter(public_consent=True, order__car_id=car_id, order__is_complete=True, order__is_cancelled=False).select_related("order")[:12]
+    return JsonResponse({"reviews": [{
+        "id": review.pk,
+        "display_name": review.display_name,
+        "rating": review.rating,
+        "comment": review.comment,
+        "created_at": review.created_at.isoformat(),
+    } for review in reviews]})
+
+
+@_customer_required
+@require_POST
+def submit_customer_review(request, customer, order_id):
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Enter a valid review."}, status=400)
+    display_name = strip_tags(str(data.get("display_name", ""))).strip()
+    comment = strip_tags(str(data.get("comment", ""))).strip()
+    try:
+        rating = int(data.get("rating"))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Choose a rating from 1 to 5 stars."}, status=400)
+    if not 1 <= rating <= 5:
+        return JsonResponse({"error": "Choose a rating from 1 to 5 stars."}, status=400)
+    if not display_name or len(display_name) > 60:
+        return JsonResponse({"error": "Enter a display name up to 60 characters."}, status=400)
+    if len(comment) < 12 or len(comment) > 600:
+        return JsonResponse({"error": "Write a review between 12 and 600 characters."}, status=400)
+    if data.get("publish_publicly") is not True:
+        return JsonResponse({"error": "Confirm that your chosen name and review can appear publicly."}, status=400)
+
+    with transaction.atomic():
+        order = Order.objects.select_for_update().select_related("car").filter(
+            pk=order_id,
+            user=customer.user,
+            is_complete=True,
+            is_cancelled=False,
+        ).first()
+        if order is None:
+            return JsonResponse({"error": "Reviews are available only for your completed, non-cancelled rentals."}, status=404)
+        if CarReview.objects.filter(order=order).exists():
+            return JsonResponse({"error": "You have already reviewed this rental."}, status=409)
+        review = CarReview.objects.create(order=order, display_name=display_name, rating=rating, comment=comment, public_consent=True)
+    return JsonResponse({"ok": True, "review": {
+        "id": review.pk,
+        "display_name": review.display_name,
+        "rating": review.rating,
+        "comment": review.comment,
+        "created_at": review.created_at.isoformat(),
+    }}, status=201)
+
+
 @require_POST
 def assistant_chat(request):
     data = _json_body(request)
@@ -386,25 +442,30 @@ def customer_session_api(request):
 @require_http_methods(["GET", "POST"])
 def customer_bookings_api(request, customer):
     if request.method == "GET":
-        orders = Order.objects.filter(user=customer.user).select_related("car", "car_dealer").prefetch_related("reschedule_requests").order_by("-id")
-        return JsonResponse({"bookings": [{
-            "id": order.pk,
-            "car": order.car.name,
-            "city": order.car.location.city if order.car.location else "",
-            "days": order.days,
-            "pickup_date": order.pickup_date.isoformat() if order.pickup_date else None,
-            "return_date": order.return_date.isoformat() if order.return_date else None,
-            "rent": order.rent,
-            "is_complete": order.is_complete,
-            "is_cancelled": order.is_cancelled,
-            "status": _booking_status(order),
-            "requested_pickup_date": order.requested_pickup_date.isoformat() if order.requested_pickup_date else None,
-            "requested_return_date": order.requested_return_date.isoformat() if order.requested_return_date else None,
-            "reschedule_status": order.reschedule_status,
-            "requested_rent": str(int(order.daily_rate) * ((order.requested_return_date - order.requested_pickup_date).days)) if order.daily_rate.isdigit() and order.requested_pickup_date and order.requested_return_date else None,
-            "reschedule_history": _reschedule_history(order),
-            "image": _car_data(order.car)["image"],
-        } for order in orders]})
+        orders = Order.objects.filter(user=customer.user).select_related("car", "car_dealer", "car_review").prefetch_related("reschedule_requests").order_by("-id")
+        bookings = []
+        for order in orders:
+            review = getattr(order, "car_review", None)
+            bookings.append({
+                "id": order.pk,
+                "car": order.car.name,
+                "city": order.car.location.city if order.car.location else "",
+                "days": order.days,
+                "pickup_date": order.pickup_date.isoformat() if order.pickup_date else None,
+                "return_date": order.return_date.isoformat() if order.return_date else None,
+                "rent": order.rent,
+                "is_complete": order.is_complete,
+                "is_cancelled": order.is_cancelled,
+                "status": _booking_status(order),
+                "requested_pickup_date": order.requested_pickup_date.isoformat() if order.requested_pickup_date else None,
+                "requested_return_date": order.requested_return_date.isoformat() if order.requested_return_date else None,
+                "reschedule_status": order.reschedule_status,
+                "requested_rent": str(int(order.daily_rate) * ((order.requested_return_date - order.requested_pickup_date).days)) if order.daily_rate.isdigit() and order.requested_pickup_date and order.requested_return_date else None,
+                "reschedule_history": _reschedule_history(order),
+                "image": _car_data(order.car)["image"],
+                "review": {"display_name": review.display_name, "rating": review.rating, "comment": review.comment} if review else None,
+            })
+        return JsonResponse({"bookings": bookings})
 
     data = _json_body(request)
     if data is None:

@@ -287,6 +287,7 @@ function CarShowcase() {
 }
 
 type PublicRentalHistory = { pickup_date: string; return_date: string; pickup_base: string; status: string }[];
+type PublicCarReview = { id: number; display_name: string; rating: number; comment: string; created_at: string };
 
 function getVehicleBrand(name: string) {
   const normalized = name.trim().toLowerCase();
@@ -310,26 +311,17 @@ function getVehicleDescription(vehicle: Vehicle) {
   return `${vehicle.name} is listed in the ${vehicle.category} range, suited to ${tripCopy[vehicle.category]}. It seats ${vehicle.seats} passengers and runs on ${power}. Its pick-up base is ${vehicle.location}. The details and daily rate help you compare this car with your plans before choosing dates and reviewing the booking total.`;
 }
 
-function getSampleVehicleReviews(vehicle: Vehicle) {
-  const tripType: Record<VehicleCategory, string> = {
-    SUV: "our weekend plans",
-    Sedan: "the drive between cities",
-    Compact: "getting around town",
-    Premium: "our longer trip",
-  };
-  return [
-    { quote: `The ${vehicle.name} felt like a practical fit for ${tripType[vehicle.category]}. The listing made the pick-up city and daily price easy to compare.`, name: "Aarav M. · sample renter" },
-    { quote: `I liked being able to check the ${vehicle.seats}-seat layout and ${vehicle.fuelType || "powertrain"} details before planning dates.`, name: "Diya R. · sample renter" },
-  ];
-}
-
 function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDate, returnDate, onClose }: { vehicle: Vehicle; isBooked: boolean; availabilityChecked: boolean; pickupDate: string; returnDate: string; onClose: () => void }) {
   const dialogRef = useRef<HTMLElement>(null);
   const [history, setHistory] = useState<PublicRentalHistory>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
+  const [reviews, setReviews] = useState<PublicCarReview[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [reviewsUnavailable, setReviewsUnavailable] = useState(false);
+  const [activeReviewIndex, setActiveReviewIndex] = useState(0);
+  const [reviewsPaused, setReviewsPaused] = useState(false);
   const brand = getVehicleBrand(vehicle.name);
-  const sampleReviews = getSampleVehicleReviews(vehicle);
   const requestedDays = rentalDaysBetween(pickupDate, returnDate);
   const validDates = requestedDays > 0 && requestedDays <= 365;
   const bookingQuery = new URLSearchParams({ car: String(vehicle.id) });
@@ -353,6 +345,31 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
       .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
     return () => controller.abort();
   }, [vehicle.id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`/api/backend-proxy/api/cars/${vehicle.id}/reviews`, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error("Customer reviews unavailable");
+        if (!controller.signal.aborted) {
+          setActiveReviewIndex(0);
+          setReviews(Array.isArray(result.reviews) ? result.reviews : []);
+        }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (!controller.signal.aborted) setReviewsUnavailable(true);
+      })
+      .finally(() => { if (!controller.signal.aborted) setReviewsLoading(false); });
+    return () => controller.abort();
+  }, [vehicle.id]);
+
+  useEffect(() => {
+    if (reviews.length < 2 || reviewsPaused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const interval = window.setInterval(() => setActiveReviewIndex((index) => (index + 1) % reviews.length), 8500);
+    return () => window.clearInterval(interval);
+  }, [reviews.length, reviewsPaused]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -436,11 +453,14 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
             </div>
           </section>
           <section className="vehicle-detail-reviews" aria-labelledby="vehicle-reviews-heading">
-            <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">SAMPLE REVIEWS</p><h3 id="vehicle-reviews-heading">Notes from sample renters.</h3></div><span>PORTFOLIO DEMO</span></div>
-            <p className="vehicle-detail-reviews-note">Illustrative portfolio content, not submitted customer feedback.</p>
-            <div className="vehicle-detail-review-list">
-              {sampleReviews.map((review) => <blockquote className="vehicle-detail-review" key={review.name}><p>“{review.quote}”</p><cite>{review.name}</cite></blockquote>)}
-            </div>
+            <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">CUSTOMER REVIEWS</p><h3 id="vehicle-reviews-heading">Notes from past renters.</h3></div><span>VERIFIED COMPLETED RENTALS</span></div>
+            {reviewsLoading ? <p className="vehicle-detail-review-empty" role="status">Loading customer reviews…</p> : reviewsUnavailable ? <p className="vehicle-detail-review-empty" role="status">Customer reviews are temporarily unavailable.</p> : reviews.length ? <div className="vehicle-review-carousel" onPointerEnter={() => setReviewsPaused(true)} onPointerLeave={() => setReviewsPaused(false)} onFocusCapture={() => setReviewsPaused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setReviewsPaused(false); }} aria-roledescription="carousel" aria-label={`${vehicle.name} customer reviews`}>
+              <blockquote className="vehicle-review-slide" key={reviews[activeReviewIndex].id} aria-live="polite">
+                <p>“{reviews[activeReviewIndex].comment}”</p>
+                <div className="vehicle-review-meta"><cite>{reviews[activeReviewIndex].display_name}</cite><span className="vehicle-review-stars" aria-label={`${reviews[activeReviewIndex].rating} out of 5 stars`}>{"★".repeat(reviews[activeReviewIndex].rating)}{"☆".repeat(5 - reviews[activeReviewIndex].rating)}</span></div>
+              </blockquote>
+              {reviews.length > 1 ? <div className="vehicle-review-controls" role="group" aria-label="Choose a customer review"><button type="button" aria-label="Previous review" onClick={() => setActiveReviewIndex((index) => (index - 1 + reviews.length) % reviews.length)}>←</button><span>{String(activeReviewIndex + 1).padStart(2, "0")} / {String(reviews.length).padStart(2, "0")}</span><button type="button" aria-label="Next review" onClick={() => setActiveReviewIndex((index) => (index + 1) % reviews.length)}>→</button></div> : null}
+            </div> : <p className="vehicle-detail-review-empty">No customer reviews have been submitted for this car yet. A renter can share a review after completing a booking.</p>}
           </section>
           <div className="vehicle-detail-footer">
             <p>Transparent daily pricing. Your final dates and rental total are reviewed before confirmation.</p>

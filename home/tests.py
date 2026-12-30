@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from CarRental.local_env import load_local_env
 from .assistant import _fleet_context
-from .models import Car, CarDealer, Customer, Location, Order
+from .models import Car, CarDealer, CarReview, Customer, Location, Order
 
 
 class AssistantApiTests(TestCase):
@@ -444,6 +444,60 @@ class PublicFleetApiTests(TestCase):
 
 
 class CustomerAccessApiTests(TestCase):
+    def test_only_completed_rental_customer_can_publish_one_public_review(self):
+        location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="review-dealer@example.test", password="DealerPass!842")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        car = Car.objects.create(name="Review test car", car_dealer=dealer, capacity="5", location=location, rent="1800")
+        customer_user = User.objects.create_user(username="review-customer@example.test", password="CustomerPass!842")
+        Customer.objects.create(user=customer_user, phone="9876543211", location=location, type="Customer")
+        order = Order.objects.create(user=customer_user, car_dealer=dealer, car=car, rent="3600", days="2", is_complete=True)
+        url = reverse("api_submit_customer_review", args=[order.pk])
+        data = {"display_name": "A real renter", "rating": 5, "comment": "The pickup was easy and the car suited our trip.", "publish_publicly": True}
+
+        guest_response = Client().post(url, data=json.dumps(data), content_type="application/json")
+        self.assertEqual(guest_response.status_code, 401)
+        self.client.force_login(customer_user)
+        missing_consent = self.client.post(url, data=json.dumps({**data, "publish_publicly": False}), content_type="application/json")
+        self.assertEqual(missing_consent.status_code, 400)
+        self.assertEqual(CarReview.objects.count(), 0)
+
+        response = self.client.post(url, data=json.dumps(data), content_type="application/json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["review"]["display_name"], "A real renter")
+        duplicate = self.client.post(url, data=json.dumps(data), content_type="application/json")
+        self.assertEqual(duplicate.status_code, 409)
+
+        public_response = self.client.get(reverse("api_public_car_reviews", args=[car.pk]))
+        self.assertEqual(public_response.status_code, 200)
+        self.assertEqual(len(public_response.json()["reviews"]), 1)
+        public_review = public_response.json()["reviews"][0]
+        self.assertEqual(public_review["comment"], data["comment"])
+        self.assertEqual(public_review["rating"], 5)
+        self.assertNotIn(customer_user.username, public_response.content.decode())
+        booking_payload = self.client.get(reverse("api_customer_bookings")).json()["bookings"][0]
+        self.assertEqual(booking_payload["review"]["display_name"], "A real renter")
+
+    def test_customer_review_is_rejected_for_unfinished_or_cancelled_rental(self):
+        location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="review-state-dealer@example.test")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        car = Car.objects.create(name="Review state car", car_dealer=dealer, capacity="5", location=location, rent="1800")
+        customer_user = User.objects.create_user(username="review-state-customer@example.test")
+        Customer.objects.create(user=customer_user, phone="9876543211", location=location, type="Customer")
+        unfinished = Order.objects.create(user=customer_user, car_dealer=dealer, car=car, rent="1800", days="1")
+        self.client.force_login(customer_user)
+        data = {"display_name": "Renter", "rating": 4, "comment": "A sufficiently detailed review.", "publish_publicly": True}
+
+        response = self.client.post(reverse("api_submit_customer_review", args=[unfinished.pk]), data=json.dumps(data), content_type="application/json")
+        self.assertEqual(response.status_code, 404)
+        unfinished.is_complete = True
+        unfinished.is_cancelled = True
+        unfinished.save(update_fields=["is_complete", "is_cancelled"])
+        response = self.client.post(reverse("api_submit_customer_review", args=[unfinished.pk]), data=json.dumps(data), content_type="application/json")
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(CarReview.objects.exists())
+
     def test_guest_cannot_read_customer_session_or_bookings(self):
         session_response = self.client.get(reverse("api_customer_session"))
         bookings_response = self.client.get(reverse("api_customer_bookings"))

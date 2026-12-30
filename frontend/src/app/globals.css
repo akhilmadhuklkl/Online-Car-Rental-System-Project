@@ -1713,9 +1713,10 @@ svg {
 .vehicle-detail-close { position: absolute; z-index: 4; top: 17px; right: 17px; display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #ffffff36; border-radius: 50%; background: #090c0be8; color: #f5f7f1; font: 300 29px/1 Arial, sans-serif; cursor: pointer; transition: transform .2s ease, border-color .2s ease, background .2s ease; }
 .vehicle-detail-close:hover { transform: rotate(90deg); border-color: #b8ff36; background: #171d16; color: #b8ff36; }
 .vehicle-detail-hero { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(300px, .82fr); min-height: 278px; border-bottom: 1px solid #303830; }
-.vehicle-detail-image { position: relative; min-width: 0; min-height: 278px; overflow: hidden; background: radial-gradient(ellipse at 54% 43%, #343a3b 0%, #202526 48%, #111516 100%); }
+.vehicle-detail-image { position: relative; min-width: 0; min-height: 278px; overflow: hidden; container-type: size; background: radial-gradient(ellipse at 54% 43%, #343a3b 0%, #202526 48%, #111516 100%); }
 .vehicle-detail-image::after { position: absolute; inset: 45% 0 0; background: linear-gradient(0deg, #070908b8, transparent); content: ""; pointer-events: none; }
 .vehicle-detail-image .vehicle-image { padding: 0; }
+.vehicle-detail-image .vehicle-image-studio { inset: auto; top: 50%; left: 50%; width: min(100cqw, 150cqh); height: min(100cqh, 66.6667cqw); max-width: none; transform: translate(-50%, -50%); }
 .vehicle-detail-image-caption { position: absolute; z-index: 2; bottom: 19px; left: 21px; color: #d7ded4; font-size: 9px; font-weight: 700; letter-spacing: .16em; }
 .vehicle-brand-badge { position: absolute; z-index: 3; right: 19px; bottom: 15px; display: grid; min-width: 60px; min-height: 39px; place-items: center; padding: 7px 11px; border: 1px solid #dce8ca; border-radius: 7px; background: #f4f4ef; color: #172016; box-shadow: 0 5px 24px #0008; font-size: 10px; font-weight: 850; letter-spacing: .06em; }
 .vehicle-detail-summary { display: flex; min-width: 0; flex-direction: column; justify-content: center; padding: 25px 30px 22px; }
@@ -1757,11 +1758,17 @@ svg {
 .vehicle-rental-status { display: inline-flex; align-items: center; gap: 6px; color: #b8f174; }
 .vehicle-rental-status::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ""; }
 .vehicle-detail-reviews { grid-column: 1 / -1; }
-.vehicle-detail-reviews-note { margin: -2px 0 8px; color: #7e897d; font-size: 9px; line-height: 1.4; }
-.vehicle-detail-review-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.vehicle-detail-review { min-width: 0; margin: 0; padding: 9px 12px; border: 1px solid #29322a; border-radius: 8px; background: #101411; }
-.vehicle-detail-review p { margin: 0; color: #d2d9cf; font-size: 10px; line-height: 1.45; }
-.vehicle-detail-review cite { display: block; margin-top: 5px; color: #b8ff36; font-size: 9px; font-style: normal; font-weight: 650; }
+.vehicle-detail-review-empty { margin: 0; padding: 12px 13px; border: 1px dashed #344034; border-radius: 8px; color: #9ba697; background: #0e120f; font-size: 10px; line-height: 1.5; }
+.vehicle-review-carousel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 66px; padding: 9px 12px; border: 1px solid #29322a; border-radius: 8px; background: #101411; }
+.vehicle-review-slide { min-width: 0; margin: 0; animation: vehicle-review-enter .45s cubic-bezier(.2,.75,.2,1); }
+.vehicle-review-slide > p { display: -webkit-box; overflow: hidden; margin: 0; color: #d2d9cf; font-size: 10px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.vehicle-review-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.vehicle-review-meta cite { overflow: hidden; color: #b8ff36; font-size: 9px; font-style: normal; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.vehicle-review-stars { flex: 0 0 auto; color: #c5ff68; font-size: 11px; letter-spacing: .07em; }
+.vehicle-review-controls { display: flex; align-items: center; gap: 7px; }
+.vehicle-review-controls button { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid #3b4838; border-radius: 50%; background: #131914; color: #c8d1c4; cursor: pointer; transition: border-color .18s ease, color .18s ease, background .18s ease; }
+.vehicle-review-controls button:hover { border-color: #b8ff36; background: #b8ff36; color: #11160e; }
+.vehicle-review-controls > span { color: #879285; font-size: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vehicle-detail-footer { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 18px; padding-top: 21px; border-top: 1px solid #303830; }
 .vehicle-detail-footer p { max-width: 370px; margin: 0; color: #899387; font-size: 10px; line-height: 1.55; }
 .vehicle-detail-book { display: inline-flex; min-width: 220px; min-height: 50px; align-items: center; justify-content: center; gap: 24px; padding: 0 18px; border: 1px solid #b8ff36; border-radius: 8px; background: #b8ff36; color: #10150d; font-size: 12px; font-weight: 750; text-decoration: none; transition: transform .18s ease, background .18s ease; }
@@ -1782,7 +1789,8 @@ svg {
   .vehicle-detail-rate { margin-top: 17px; }
   .vehicle-detail-availability { margin-top: 13px; }
   .vehicle-detail-body { grid-template-columns: 1fr; gap: 23px; padding: 23px; }
-  .vehicle-detail-review-list { grid-template-columns: 1fr; }
+  .vehicle-review-carousel { grid-template-columns: 1fr; }
+  .vehicle-review-controls { justify-content: flex-end; }
   .vehicle-detail-footer { grid-column: auto; align-items: stretch; flex-direction: column; }
   .vehicle-detail-footer p { max-width: none; }
   .vehicle-detail-book { width: 100%; }
@@ -1805,8 +1813,9 @@ svg {
   .vehicle-detail-summary { padding-block: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vehicle-detail-backdrop, .vehicle-detail-modal, .vehicle-detail-close, .vehicle-detail-book { animation: none; transition: none; }
+  .vehicle-detail-backdrop, .vehicle-detail-modal, .vehicle-detail-close, .vehicle-detail-book, .vehicle-review-slide { animation: none; transition: none; }
 }
+@keyframes vehicle-review-enter { from { opacity: .45; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
 
 @media (max-width: 700px) {
   .fleet-modal-backdrop { padding: 0; }
@@ -1840,6 +1849,29 @@ svg {
   transition: opacity .22s ease, transform .28s cubic-bezier(.2,.75,.25,1);
 }
 .landing-header.is-at-top { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+.customer-past-review-slot { grid-column: 1 / -1; min-width: 0; }
+.customer-review-form, .customer-review-posted { display: grid; gap: 10px; padding: 13px; border: 1px solid #303b31; background: #0c110d; }
+.customer-review-form-heading { display: grid; gap: 4px; }
+.customer-review-form-heading strong { color: #e8eee5; font-size: 11px; }
+.customer-review-form-heading span, .customer-review-disabled { margin: 0; color: #929d90; font-size: 9px; line-height: 1.5; }
+.customer-review-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, .5fr); gap: 10px; }
+.customer-review-form label { display: grid; gap: 5px; color: #aeb9aa; font-size: 9px; }
+.customer-review-form input:not([type="checkbox"]), .customer-review-form select, .customer-review-form textarea { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #344034; border-radius: 3px; background: #101611; color: #e8eee5; font: inherit; font-size: 10px; }
+.customer-review-form textarea { min-height: 66px; resize: vertical; line-height: 1.5; }
+.customer-review-form input:focus-visible, .customer-review-form select:focus-visible, .customer-review-form textarea:focus-visible, .customer-review-form button:focus-visible { outline: 2px solid #b8ff36; outline-offset: 2px; }
+.customer-review-form .customer-review-consent { display: flex; align-items: flex-start; gap: 8px; }
+.customer-review-consent input { flex: 0 0 auto; margin: 1px 0 0; accent-color: #b8ff36; }
+.customer-review-error { margin: 0; color: #f0a89a; font-size: 10px; }
+.customer-review-submit { justify-self: start; min-height: 36px; padding: 0 14px; border: 1px solid #b8ff36; border-radius: 3px; background: #b8ff36; color: #11160e; font: inherit; font-size: 10px; font-weight: 750; cursor: pointer; }
+.customer-review-submit:disabled { opacity: .5; cursor: not-allowed; }
+.customer-review-posted > span { color: #b8ff36; font-size: 8px; font-weight: 750; letter-spacing: .12em; }
+.customer-review-posted > p { margin: 0; color: #d2d9cf; font-size: 10px; line-height: 1.5; }
+.customer-review-posted > strong { color: #c5ff68; font-size: 9px; }
+.vehicle-detail-image .vehicle-image-studio { padding: 0; }
+@media (max-width: 600px) {
+  .customer-review-fields { grid-template-columns: 1fr; }
+}
 .landing-header.is-at-top .brand { color: #f3f5f1; }
 .landing-header.is-at-top .brand-mark { color: #090b0a; background: #b8ff36; }
 .landing-header.is-hidden { opacity: 0; transform: translateY(-110%); pointer-events: none; }

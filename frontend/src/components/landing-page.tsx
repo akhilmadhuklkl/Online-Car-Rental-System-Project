@@ -320,10 +320,6 @@ export default function LandingPage() {
   const [today, setToday] = useState("");
   const [dateAvailability, setDateAvailability] = useState<{ key: string; ids: Set<number> } | null>(null);
   const [dateAvailabilityErrorKey, setDateAvailabilityErrorKey] = useState("");
-  const [fleetOpen, setFleetOpen] = useState(false);
-  const [modalVisibleCount, setModalVisibleCount] = useState(24);
-  const fleetTriggerRef = useRef<HTMLButtonElement>(null);
-  const fleetModalRef = useRef<HTMLElement>(null);
   const [headerAtTop, setHeaderAtTop] = useState(true);
   useEffect(() => {
     const task = window.setTimeout(() => setToday(localDateISO()), 0);
@@ -341,34 +337,6 @@ export default function LandingPage() {
       window.removeEventListener("resize", updateHeader);
     };
   }, []);
-  useEffect(() => {
-    if (!fleetOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    const trigger = fleetTriggerRef.current;
-    document.body.style.overflow = "hidden";
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setFleetOpen(false);
-      if (event.key !== "Tab") return;
-      const focusable = fleetModalRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:not(:disabled), [tabindex]:not([tabindex='-1'])");
-      if (!focusable?.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    fleetModalRef.current?.querySelector<HTMLButtonElement>(".fleet-modal-close")?.focus();
-    window.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", closeOnEscape);
-      trigger?.focus();
-    };
-  }, [fleetOpen]);
   useEffect(() => {
     let active = true;
     const loadFleet = () => {
@@ -450,7 +418,6 @@ export default function LandingPage() {
   const pageWindowStart = Math.max(1, Math.min(currentFleetPage - 2, fleetPageCount - 4));
   const visiblePageNumbers = Array.from({ length: Math.min(5, fleetPageCount) }, (_, index) => pageWindowStart + index);
   const shownVehicles = diversifiedListings.slice((currentFleetPage - 1) * fleetPageSize, currentFleetPage * fleetPageSize);
-  const modalVehicles = matchingListings.slice(0, modalVisibleCount);
   const fleetMetrics = useMemo(() => [
     { value: catalog.length, label: "demo cars across cities" },
     { value: new Set(catalog.map((car) => `${car.name.toLowerCase()}|${car.fuelType?.toLowerCase() ?? "unknown"}|${car.modelYear ?? ""}`)).size, label: "vehicle variants" },
@@ -467,11 +434,6 @@ export default function LandingPage() {
     const nextPage = Math.max(1, Math.min(page, fleetPageCount));
     setFleetPageState({ key: fleetFilterKey, page: nextPage });
     document.getElementById("fleet")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function openFleet() {
-    setModalVisibleCount(24);
-    setFleetOpen(true);
   }
 
   return (
@@ -513,7 +475,7 @@ export default function LandingPage() {
       </section>
 
       <section className="fleet-section" id="fleet">
-        <div className="fleet-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> THE GOOD GARAGE</p><h2>Find your <em>kind</em> of ride.</h2></div><button ref={fleetTriggerRef} className="text-link view-all-link" type="button" aria-haspopup="dialog" aria-expanded={fleetOpen} onClick={openFleet}>See the whole fleet <ArrowIcon /></button></div>
+        <div className="fleet-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> THE GOOD GARAGE</p><h2>Find your <em>kind</em> of ride.</h2></div></div>
         <div className="fleet-toolbar"><div className="category-tabs" role="group" aria-label="Filter by car type">{categories.map((item) => <button className={`category-tab ${category === item ? "active" : ""}`} type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="fleet-search"><span aria-hidden="true">⌕</span><input aria-label="Search cars by name, type or city" placeholder="Search cars or cities" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label></div>
         <div className="fuel-filter-tabs" role="group" aria-label="Filter by fuel type">{fuelFilters.map((item) => { const count = item === "All fuels" ? new Set(catalog.map((car) => `${car.name}:${car.fuelType}`)).size : new Set(catalog.filter((car) => car.fuelType?.toLowerCase() === item.toLowerCase()).map((car) => `${car.name}:${car.fuelType}`)).size; return <button className={`fuel-filter ${fuelFilter === item ? "active" : ""}`} type="button" key={item} aria-pressed={fuelFilter === item} onClick={() => setFuelFilter(item)}>{item}<span className="fuel-filter-count">{count}</span></button>; })}</div>
         {!catalogLoaded ? <div className="vehicle-loading" role="status">Loading the demo fleet…</div> : shownVehicles.length > 0 ? <div className="vehicle-grid">{shownVehicles.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(vehicle.id)} pickupDate={pickupDate} returnDate={returnDate} />)}</div> : <div className="empty-state"><span>⌕</span><h3>No rides found just yet</h3><p>Try another city or clear your filters to see the full fleet.</p><button className="text-link" type="button" onClick={() => { setQuery(""); setLocation(""); setCategory("All cars"); setFuelFilter("All fuels"); }}>Clear filters <ArrowIcon /></button></div>}
@@ -528,17 +490,6 @@ export default function LandingPage() {
           </div>
         </nav> : null}
       </section>
-
-      {fleetOpen ? <div className="fleet-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFleetOpen(false); }}>
-        <section ref={fleetModalRef} className="fleet-modal" role="dialog" aria-modal="true" aria-labelledby="fleet-modal-title" tabIndex={-1}>
-          <header className="fleet-modal-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> THE GOOD GARAGE</p><h2 id="fleet-modal-title">Find your <em>kind</em> of ride.</h2><p>{matchingListings.length} city-specific car listings · each card is a separate demo vehicle</p></div><button className="fleet-modal-close" type="button" aria-label="Close fleet" onClick={() => setFleetOpen(false)}>×</button></header>
-          <div className="fleet-modal-content">
-            <div className="fleet-modal-toolbar"><div className="category-tabs" role="group" aria-label="Filter by car type">{categories.map((item) => <button className={`category-tab ${category === item ? "active" : ""}`} type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="fleet-search"><span aria-hidden="true">⌕</span><input aria-label="Search cars by name, type or city" placeholder="Search cars or cities" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label></div>
-            <div className="fuel-filter-tabs" role="group" aria-label="Filter by fuel type">{fuelFilters.map((item) => { const count = item === "All fuels" ? new Set(catalog.map((car) => `${car.name}:${car.fuelType}`)).size : new Set(catalog.filter((car) => car.fuelType?.toLowerCase() === item.toLowerCase()).map((car) => `${car.name}:${car.fuelType}`)).size; return <button className={`fuel-filter ${fuelFilter === item ? "active" : ""}`} type="button" key={item} aria-pressed={fuelFilter === item} onClick={() => setFuelFilter(item)}>{item}<span className="fuel-filter-count">{count}</span></button>; })}</div>
-            {!catalogLoaded ? <div className="vehicle-loading" role="status">Loading the demo fleet…</div> : matchingListings.length ? <><p className="fleet-modal-count" aria-live="polite">Showing {modalVehicles.length} of {matchingListings.length} city-specific listings</p><div className="vehicle-grid fleet-modal-grid">{modalVehicles.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(vehicle.id)} pickupDate={pickupDate} returnDate={returnDate} />)}</div>{modalVehicles.length < matchingListings.length ? <button className="button button-outline load-more fleet-modal-more" type="button" onClick={() => setModalVisibleCount((count) => Math.min(count + 24, matchingListings.length))}>Load more cars <span>({matchingListings.length - modalVehicles.length} left)</span><ArrowIcon /></button> : null}</> : <div className="empty-state"><span>⌕</span><h3>No rides found just yet</h3><p>Try another city or clear your filters to see the full fleet.</p><button className="text-link" type="button" onClick={() => { setQuery(""); setLocation(""); setCategory("All cars"); setFuelFilter("All fuels"); }}>Clear filters <ArrowIcon /></button></div>}
-          </div>
-        </section>
-      </div> : null}
 
       <footer className="site-footer">
         <div className="footer-callout">

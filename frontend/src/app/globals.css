@@ -1458,8 +1458,6 @@ svg {
 .customer-cancelled-table td:nth-child(5) strong { display: block; color: #e8eee5; font-size: 11px; white-space: nowrap; }
 .customer-cancelled-table td:nth-child(5) small { display: block; margin-top: 4px; color: #879387; font-size: 8px; white-space: nowrap; }
 .customer-cancelled-status { display: inline-flex; padding: 5px 9px; border: 1px solid #66453f; border-radius: 999px; background: #281b18; color: #e0a99c; font-size: 8px; font-weight: 700; }
-.customer-cancelled-history-row td { padding: 0 14px; }
-.customer-cancelled-history-row .booking-reschedule-history { border-top: 0; }
 .customer-account-footer { border-top: 1px solid #252d26; background: #080b09; }
 .customer-account-footer .footer-bottom { max-width: 1120px; min-height: 66px; color: #829082; font-size: 9px; }
 

@@ -1408,6 +1408,12 @@ svg {
 .customer-booking-heading-actions > a:hover { color: #e0ffb1; }
 .customer-booking-export { min-height: 36px; padding-inline: 12px; border-color: #526344; border-radius: 2px; font-size: 9px; transition: background .2s ease, transform .2s ease; }
 .customer-booking-export:hover:not(:disabled) { transform: translateY(-1px); }
+.customer-booking-export.is-expandable { display: inline-flex; width: 42px; min-width: 42px; height: 42px; min-height: 42px; align-items: center; justify-content: flex-start; gap: 0; overflow: hidden; padding: 0 10px; border: 1px solid #526344; border-radius: 12px; background: #111711; color: var(--customer-lime); box-shadow: 0 5px 18px #0003; text-align: left; transition: width .28s cubic-bezier(.2,.75,.2,1), background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+.customer-booking-export.is-expandable .customer-export-icon { display: block; flex: 0 0 20px; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.customer-booking-export.is-expandable .customer-export-label { max-width: 0; margin-left: 0; overflow: hidden; color: #10150d; font-size: 9px; font-weight: 750; opacity: 0; white-space: nowrap; transition: max-width .25s ease, margin-left .25s ease, opacity .16s ease; }
+.customer-booking-export.is-expandable:hover:not(:disabled), .customer-booking-export.is-expandable:focus-visible { width: 190px; border-color: var(--customer-lime); background: var(--customer-lime); color: #10150d; box-shadow: 0 8px 24px #b8ff3630; }
+.customer-booking-export.is-expandable.is-cancelled:hover:not(:disabled), .customer-booking-export.is-expandable.is-cancelled:focus-visible { width: 220px; }
+.customer-booking-export.is-expandable:hover:not(:disabled) .customer-export-label, .customer-booking-export.is-expandable:focus-visible .customer-export-label { max-width: 160px; margin-left: 10px; opacity: 1; }
 .customer-order-grid { gap: 17px; }
 .customer-order-card { border-color: #313a32; background: linear-gradient(165deg, #141a15, #0e120f); transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease; }
 .customer-order-card:hover { transform: translateY(-2px); border-color: #54634d; box-shadow: 0 16px 36px #0004; }

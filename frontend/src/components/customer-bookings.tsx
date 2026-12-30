@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string };
+type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null };
 type BookingStatus = "upcoming" | "in_progress" | "return_due" | "completed" | "cancelled" | "dates_unavailable";
 type RescheduleHistoryItem = { id: number; pickup_date: string; return_date: string; proposed_total: string; status: "pending" | "approved" | "declined" | "cancelled"; response_note?: string; requested_at?: string | null; decided_at?: string | null };
 type Booking = { id: number; car: string; city: string; days: string; pickup_date?: string | null; return_date?: string | null; rent: string; is_complete: boolean; is_cancelled?: boolean; status?: BookingStatus; image: string; requested_pickup_date?: string | null; requested_return_date?: string | null; reschedule_status?: "" | "pending" | "approved" | "declined"; requested_rent?: string | null; reschedule_history?: RescheduleHistoryItem[] };
@@ -164,6 +164,7 @@ export default function CustomerBookings() {
   const [name, setName] = useState("");
   const [cars, setCars] = useState<AvailableCar[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [carSearch, setCarSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [pickupDate, setPickupDate] = useState("");
   const [returnDate, setReturnDate] = useState("");
@@ -215,6 +216,10 @@ export default function CustomerBookings() {
   }, [refresh]);
 
   const selectedCar = cars.find((car) => String(car.id) === selectedId);
+  const normalizedCarSearch = carSearch.trim().toLowerCase();
+  const filteredCars = normalizedCarSearch
+    ? cars.filter((car) => `${car.name} ${car.city} ${car.fuel_type ?? ""} ${car.model_year ?? ""}`.toLowerCase().includes(normalizedCarSearch))
+    : cars;
   const days = rentalDaysBetween(pickupDate, returnDate);
   const estimatedTotal = selectedCar && days > 0 ? (Number(selectedCar.rent) || 0) * days : 0;
   const minimumReturnDate = pickupDate ? shiftDate(pickupDate, 1) : shiftDate(today, 1);
@@ -292,7 +297,7 @@ export default function CustomerBookings() {
         {portfolioReadOnly ? <p className="dealer-banner" role="status">Portfolio preview: explore the car, estimate, and sample terms. The final booking action is disabled.</p> : null}
         {cars.length ? <form className="customer-booking-form" onSubmit={book}>
           {!reviewing ? <>
-            <label>Choose a car<select value={selectedId} onChange={(event) => { setSelectedId(event.target.value); setReviewing(false); }} required><option value="">Select from available cars</option>{cars.map((car) => <option value={car.id} key={car.id}>{car.name} · {car.city} · {rupees(car.rent)}/day</option>)}</select></label>
+            <label>Choose a car<input type="search" value={carSearch} onChange={(event) => { setCarSearch(event.target.value); setSelectedId(""); setReviewing(false); }} placeholder="Search by car, city, fuel, or year" aria-label="Search available cars" aria-describedby="customer-car-results" /><select value={selectedId} onChange={(event) => { setSelectedId(event.target.value); setReviewing(false); }} required disabled={!filteredCars.length}><option value="">{filteredCars.length ? "Select from available cars" : "No cars match your search"}</option>{filteredCars.map((car) => <option value={car.id} key={car.id}>{car.name} · {car.city} · {rupees(car.rent)}/day</option>)}</select><span className="customer-car-results" id="customer-car-results" role="status">{filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"} available{normalizedCarSearch ? " for this search" : ""}. Search by model, city, fuel type, or year.</span></label>
             <label>Pick-up date<input type="date" value={pickupDate} min={today} onChange={(event) => { const value = event.target.value; setPickupDate(value); if (!returnDate || returnDate <= value) setReturnDate(value ? shiftDate(value, 1) : ""); setReviewing(false); }} required /></label>
             <label>Return date<input type="date" value={returnDate} min={minimumReturnDate} max={pickupDate ? shiftDate(pickupDate, 365) : undefined} onChange={(event) => { setReturnDate(event.target.value); setReviewing(false); }} required /></label>
             <div className="customer-estimate"><span>{days > 0 ? `Estimated · ${days} day${days === 1 ? "" : "s"}` : "Estimated rental total"}</span><strong>{rupees(estimatedTotal)}</strong></div>

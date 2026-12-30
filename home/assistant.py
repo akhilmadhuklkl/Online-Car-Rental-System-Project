@@ -216,6 +216,23 @@ def _history_contents(history):
     return contents
 
 
+def _fleet_query_with_follow_up(message, history):
+    normalized_message = _normalized_text(message)
+    follow_up_markers = {
+        "those", "them", "these", "that", "it", "ones", "cheapest", "cheaper", "lowest", "least",
+        "priciest", "highest", "costliest", "what about", "how about", "which of", "and the",
+    }
+    is_follow_up = any(marker in normalized_message for marker in follow_up_markers)
+    if not is_follow_up or not isinstance(history, list):
+        return message
+    previous_user_message = next((
+        item.get("text", "").strip()
+        for item in reversed(history)
+        if isinstance(item, dict) and item.get("role") == "user" and isinstance(item.get("text"), str) and item["text"].strip()
+    ), "")
+    return f"{previous_user_message} {message}" if previous_user_message else message
+
+
 def contains_contact_details(value):
     return bool(CONTACT_DETAILS_PATTERN.search(str(value or "")))
 
@@ -230,7 +247,7 @@ def generate_reply(message, history):
         return None, "configuration_error"
 
     contents = _history_contents(history)
-    context = _fleet_context(message)
+    context = _fleet_context(_fleet_query_with_follow_up(message, history))
     context["application_guidance"] = {
         "portfolio_demo_mode": settings.PORTFOLIO_DEMO,
         "customer_sign_in_path": "/customer/login",

@@ -113,10 +113,10 @@ class AssistantApiTests(TestCase):
         response = self.client.post(
             reverse("api_assistant_chat"),
             data=json.dumps({
-                "message": "What is its sample daily price?",
+                "message": "Which of those is cheapest?",
                 "history": [
-                    {"role": "user", "text": "Tell me about the Public demo EV in Pune."},
-                    {"role": "assistant", "text": "The Public demo EV is available in Pune."},
+                    {"role": "user", "text": "Which cars are available in Kochi?"},
+                    {"role": "assistant", "text": "There are several demo cars available in Kochi."},
                 ],
             }),
             content_type="application/json",
@@ -124,8 +124,14 @@ class AssistantApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         payload = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
         self.assertEqual([turn["role"] for turn in payload["contents"][:2]], ["user", "model"])
-        self.assertIn("Public demo EV in Pune", payload["contents"][0]["parts"][0]["text"])
-        self.assertIn("What is its sample daily price?", payload["contents"][-1]["parts"][0]["text"])
+        self.assertIn("Which cars are available in Kochi?", payload["contents"][0]["parts"][0]["text"])
+        self.assertIn("Which of those is cheapest?", payload["contents"][-1]["parts"][0]["text"])
+        context_text = payload["contents"][-1]["parts"][0]["text"].split(
+            "Current public fleet context (JSON):\n", 1
+        )[1]
+        context = json.loads(context_text)
+        self.assertEqual(context["summary"]["matching_available_count"], 50)
+        self.assertTrue(all(car["city"] == "Kochi" for car in context["cars"]))
 
     @patch("home.assistant.urlopen")
     @patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-key", "GEMINI_MODEL": "gemini-3.1-flash-lite"})

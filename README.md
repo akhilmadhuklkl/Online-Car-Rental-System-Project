@@ -46,10 +46,10 @@ The Rove assistant answers questions about the demo fleet and rental flow throug
 
 ### Connect Gemini for local AI replies
 
-The assistant uses the Gemini Developer API. Google AI Studio offers a limited free tier for eligible models, with quotas and terms that can change. Free-tier prompts and replies may be used by Google to improve its products, so this demo assistant sends only the question, recent chat turns, and public fleet details. Do not enter personal or account information.
+The assistant uses the Gemini Developer API. Google AI Studio offers a limited free tier for eligible models, with quotas and terms that can change. Google may use free-tier prompts and replies to improve its products. Rove sends the current question, recent chat turns, and public fleet and application guidance. The chat blocks common email addresses and Indian phone numbers before they reach Gemini. Do not enter other personal, account, or sensitive details.
 
 1. Create an API key in [Google AI Studio](https://aistudio.google.com/).
-2. Copy `.env.example` to `.env` in the repository root and set `GEMINI_API_KEY` in that local file. Django reads `.env` when it starts. The real `.env` is ignored by Git.
+2. Copy `.env.example` to `.env` in the repository root and set `GEMINI_API_KEY` in that local file. Django loads `.env` when it starts. Values already set in the server process take precedence. The real `.env` is ignored by Git.
 3. Start Django from the project folder:
 
    ```powershell
@@ -58,4 +58,27 @@ The assistant uses the Gemini Developer API. Google AI Studio offers a limited f
 
 4. Open the Next.js site and choose **Chat with Rove** from the circular menu. The key stays on the Django server and is never sent to the browser. Environment variables already set in PowerShell take precedence over `.env`.
 
-The project includes [.env.example](.env.example) as a safe template. If no key is configured in the environment or `.env`, the chat panel remains available and gives a clear setup message when asked a question.
+The project includes [.env.example](.env.example) as a safe template. If no key is configured in the environment or `.env`, the chat panel remains available and gives a clear setup message when asked a question. `GEMINI_MODEL` defaults to `gemini-3.1-flash-lite` and can be changed in `.env` if that model is unavailable to the key.
+
+### Chat privacy and limits
+
+- Chat transcripts stay in browser memory and are cleared when the page is refreshed. They are not saved in the application database.
+- Common email addresses and Indian phone numbers are blocked in the browser and API before the assistant sends a request to Gemini. This does not detect every kind of personal information, so avoid entering names with private details, addresses, passwords, account data, or identity numbers.
+- The API allows 12 requests per minute for each client address. The address is represented in the cache by a keyed hash. Django’s default local-memory cache works for the single local server. Multi-process deployments need a shared cache backend for a consistent limit.
+- Voice dictation depends on browser speech-recognition support. The browser’s speech provider may process audio under its own policies. Typed chat remains available when voice input is unavailable. Spoken replies use browser text-to-speech.
+- Fleet records, availability, and prices are portfolio examples. The assistant cannot place or change bookings.
+
+### Verify chatbot changes
+
+From the repository root, run the Django checks:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py test home
+```
+
+From the `frontend` folder, run the frontend checks:
+
+```powershell
+npm run lint
+npm run build
+```

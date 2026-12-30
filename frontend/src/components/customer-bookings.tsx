@@ -192,6 +192,8 @@ export default function CustomerBookings() {
   const [selectedId, setSelectedId] = useState("");
   const [pickupDate, setPickupDate] = useState("");
   const [returnDate, setReturnDate] = useState("");
+  const [availableForDates, setAvailableForDates] = useState<{ key: string; ids: Set<number> } | null>(null);
+  const [availabilityCheckErrorKey, setAvailabilityCheckErrorKey] = useState("");
   const [today, setToday] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
@@ -248,6 +250,35 @@ export default function CustomerBookings() {
     return () => { window.clearTimeout(task); window.clearInterval(interval); };
   }, [refresh]);
 
+  useEffect(() => {
+    const requestedDays = rentalDaysBetween(pickupDate, returnDate);
+    if (!pickupDate || !returnDate || !today || pickupDate < today || requestedDays < 1 || requestedDays > 365) return;
+
+    const controller = new AbortController();
+    const key = `${pickupDate}/${returnDate}`;
+    const params = new URLSearchParams({ pickup_date: pickupDate, return_date: returnDate });
+    void fetch(`/api/backend-proxy/api/cars?${params.toString()}`, {
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controller.signal,
+    }).then(async (response) => {
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(result.cars)) throw new Error("We could not check car availability for those dates.");
+      if (controller.signal.aborted) return;
+      const nextAvailable = new Set<number>((result.cars as AvailableCar[]).map((car) => car.id));
+      setAvailableForDates({ key, ids: nextAvailable });
+      setAvailabilityCheckErrorKey("");
+      setSelectedId((currentId) => nextAvailable.has(Number(currentId)) ? currentId : "");
+      setReviewing(false);
+    }).catch((cause: unknown) => {
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
+      setAvailabilityCheckErrorKey(key);
+      setError(cause instanceof Error ? cause.message : "We could not check car availability for those dates.");
+    });
+
+    return () => controller.abort();
+  }, [pickupDate, returnDate, today]);
+
   const selectedCar = cars.find((car) => String(car.id) === selectedId);
   const normalizedCarSearch = carSearch.trim().toLowerCase();
   const cityOptions = [...new Set(cars.map((car) => car.city).filter(Boolean))].sort((left, right) => left.localeCompare(right));
@@ -272,6 +303,9 @@ export default function CustomerBookings() {
   const firstVisibleCar = filteredCars.length ? (carPage - 1) * carsPerPage + 1 : 0;
   const lastVisibleCar = Math.min(carPage * carsPerPage, filteredCars.length);
   const days = rentalDaysBetween(pickupDate, returnDate);
+  const availabilityKey = pickupDate && returnDate && days > 0 && days <= 365 && pickupDate >= today ? `${pickupDate}/${returnDate}` : "";
+  const currentAvailableIds = availableForDates?.key === availabilityKey ? availableForDates.ids : null;
+  const checkingAvailability = Boolean(availabilityKey && !currentAvailableIds && availabilityCheckErrorKey !== availabilityKey);
   const estimatedTotal = selectedCar && days > 0 ? (Number(selectedCar.rent) || 0) * days : 0;
   const minimumReturnDate = pickupDate ? shiftDate(pickupDate, 1) : shiftDate(today, 1);
 
@@ -389,13 +423,13 @@ export default function CustomerBookings() {
                 <label>Daily rate<select value={priceFilter} onChange={(event) => { setPriceFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">Any price</option><option value="under-2500">Under ₹2,500</option><option value="2500-4500">₹2,500–₹4,500</option><option value="over-4500">Above ₹4,500</option></select></label>
                 <label>Sort by<select value={sortOrder} onChange={(event) => { setSortOrder(event.target.value); setCarPage(1); }}><option value="featured">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
               </div>
-              <div className="customer-fleet-results-bar" id="customer-car-results" role="status"><span>Showing {firstVisibleCar}–{lastVisibleCar} of {filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span>{selectedCar ? <span className="customer-selected-label">Selected · {selectedCar.name}</span> : <span>Choose a car to see your rental estimate</span>}</div>
-              {visibleCars.length ? <div className="customer-car-grid">{visibleCars.map((car, index) => { const isSelected = String(car.id) === selectedId; const studio = getFleetStudioVisual(car.name, car.fuel_type, car.city); const seatCount = Number.parseInt(car.capacity, 10); return <article className={`customer-car-card ${isSelected ? "is-selected" : ""}`} key={car.id}><div className={`customer-car-card-image ${studio ? "has-studio-render" : ""}`}>{studio ? <div className="customer-car-card-studio" role="img" aria-label={`${car.name}, illustrative studio render`} style={{ backgroundImage: `url("${studio.image}")`, backgroundPosition: studio.position }} /> : car.image ? <Image src={car.image} alt={`${car.name} rental car`} fill sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" unoptimized={car.image.startsWith("http")} /> : <span aria-hidden="true">ROVE / FLEET</span>}<span className="customer-car-card-image-index">{String((carPage - 1) * carsPerPage + index + 1).padStart(3, "0")}</span></div><div className="customer-car-card-content"><div className="customer-car-card-title"><div><h4>{car.name}</h4><p>{car.city}{car.model_year ? ` · ${car.model_year}` : ""}</p></div><span className="customer-car-card-price"><strong>{rupees(car.rent)}</strong><small>per day</small></span></div><div className="customer-car-card-specs"><span>{car.fuel_type || "Fuel details on request"}</span><span>{seatCount ? `${seatCount} seats` : car.capacity}</span></div><button className="customer-car-select" type="button" aria-pressed={isSelected} onClick={() => { setSelectedId(isSelected ? "" : String(car.id)); setReviewing(false); }}>{isSelected ? "Selected for your drive" : "Choose this car"}<span aria-hidden="true">{isSelected ? "✓" : "→"}</span></button></div></article>; })}</div> : <div className="customer-car-empty"><span aria-hidden="true">⌕</span><strong>No cars match these filters.</strong><p>Try a different city, fuel type, or daily budget.</p><button type="button" onClick={() => { setCarSearch(""); setFuelFilter("all"); setCityFilter("all"); setSeatFilter("all"); setPriceFilter("all"); setSortOrder("featured"); setSelectedId(""); setCarPage(1); }}>Clear all filters</button></div>}
+              <div className="customer-fleet-results-bar" id="customer-car-results" role="status"><span>Showing {firstVisibleCar}–{lastVisibleCar} of {filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span>{selectedCar ? <span className="customer-selected-label">Selected · {selectedCar.name}</span> : checkingAvailability ? <span>Checking availability for your dates…</span> : currentAvailableIds ? <span>Booked cars are dimmed for these dates</span> : availabilityCheckErrorKey === availabilityKey && availabilityKey ? <span>Availability check failed. Please adjust your dates and try again.</span> : <span>Choose dates below to check availability</span>}</div>
+              {visibleCars.length ? <div className="customer-car-grid">{visibleCars.map((car, index) => { const isBooked = currentAvailableIds !== null && !currentAvailableIds.has(car.id); const isSelected = !isBooked && String(car.id) === selectedId; const studio = getFleetStudioVisual(car.name, car.fuel_type, car.city); const seatCount = Number.parseInt(car.capacity, 10); return <article className={`customer-car-card ${isSelected ? "is-selected" : ""} ${isBooked ? "is-booked" : ""}`} key={car.id}><div className={`customer-car-card-image ${studio ? "has-studio-render" : ""}`}>{studio ? <div className="customer-car-card-studio" role="img" aria-label={`${car.name}, illustrative studio render`} style={{ backgroundImage: `url("${studio.image}")`, backgroundPosition: studio.position }} /> : car.image ? <Image src={car.image} alt={`${car.name} rental car`} fill sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" unoptimized={car.image.startsWith("http")} /> : <span aria-hidden="true">ROVE / FLEET</span>}<span className="customer-car-card-image-index">{String((carPage - 1) * carsPerPage + index + 1).padStart(3, "0")}</span>{isBooked ? <span className="customer-car-booked-label" role="status">BOOKED</span> : null}</div><div className="customer-car-card-content"><div className="customer-car-card-title"><div><h4>{car.name}</h4><p>{car.city}{car.model_year ? ` · ${car.model_year}` : ""}</p></div><span className="customer-car-card-price"><strong>{rupees(car.rent)}</strong><small>per day</small></span></div><div className="customer-car-card-specs"><span>{car.fuel_type || "Fuel details on request"}</span><span>{seatCount ? `${seatCount} seats` : car.capacity}</span></div><button className="customer-car-select" type="button" aria-pressed={isSelected} disabled={isBooked} onClick={() => { setSelectedId(isSelected ? "" : String(car.id)); setReviewing(false); }}>{isBooked ? "Booked for these dates" : isSelected ? "Selected for your drive" : "Choose this car"}<span aria-hidden="true">{isBooked ? "×" : isSelected ? "✓" : "→"}</span></button></div></article>; })}</div> : <div className="customer-car-empty"><span aria-hidden="true">⌕</span><strong>No cars match these filters.</strong><p>Try a different city, fuel type, or daily budget.</p><button type="button" onClick={() => { setCarSearch(""); setFuelFilter("all"); setCityFilter("all"); setSeatFilter("all"); setPriceFilter("all"); setSortOrder("featured"); setSelectedId(""); setCarPage(1); }}>Clear all filters</button></div>}
               {filteredCars.length > carsPerPage ? <nav className="customer-car-pagination" aria-label="Fleet pages"><button type="button" disabled={carPage === 1} onClick={() => setCarPage((page) => Math.max(1, page - 1))}>← Previous</button><span>Page <strong>{carPage}</strong> of {totalCarPages}</span><button type="button" disabled={carPage === totalCarPages} onClick={() => setCarPage((page) => Math.min(totalCarPages, page + 1))}>Next →</button></nav> : null}
             </div>
             <div className="customer-booking-dates">
-              <label>Pick-up date<input type="date" value={pickupDate} min={today} onChange={(event) => { const value = event.target.value; setPickupDate(value); if (!returnDate || returnDate <= value) setReturnDate(value ? shiftDate(value, 1) : ""); setReviewing(false); }} required /></label>
-              <label>Return date<input type="date" value={returnDate} min={minimumReturnDate} max={pickupDate ? shiftDate(pickupDate, 365) : undefined} onChange={(event) => { setReturnDate(event.target.value); setReviewing(false); }} required /></label>
+              <label>Pick-up date<input type="date" value={pickupDate} min={today} onChange={(event) => { const value = event.target.value; setPickupDate(value); if (!returnDate || returnDate <= value) setReturnDate(value ? shiftDate(value, 1) : ""); setAvailableForDates(null); setAvailabilityCheckErrorKey(""); setReviewing(false); }} required /></label>
+              <label>Return date<input type="date" value={returnDate} min={minimumReturnDate} max={pickupDate ? shiftDate(pickupDate, 365) : undefined} onChange={(event) => { setReturnDate(event.target.value); setAvailableForDates(null); setAvailabilityCheckErrorKey(""); setReviewing(false); }} required /></label>
               <div className="customer-estimate"><span>{days > 0 ? `Estimated · ${days} day${days === 1 ? "" : "s"}` : "Estimated rental total"}</span><strong>{rupees(estimatedTotal)}</strong></div>
               <button className="button button-dark" type="submit" disabled={submitting || !selectedId || days < 1 || days > 365}>{submitting ? "Checking dates…" : "Review booking"} <span aria-hidden="true">→</span></button>
             </div>

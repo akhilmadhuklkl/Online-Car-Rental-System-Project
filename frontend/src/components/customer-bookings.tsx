@@ -92,6 +92,25 @@ function shuffleCars(cars: AvailableCar[]) {
   return shuffled;
 }
 
+function getCustomerVehicleCategory(name: string) {
+  const normalizedName = name.trim().toLowerCase();
+  const compactModels = ["maruti suzuki swift", "maruti suzuki baleno", "maruti suzuki wagon r", "maruti suzuki alto 800", "hyundai santro", "hyundai grand i10 nios", "hyundai i20", "hyundai eon", "tata tiago", "tata altroz", "tata nano", "toyota glanza"];
+  const sedanModels = ["maruti suzuki dzire", "hyundai aura", "tata tigor", "honda city"];
+  const premiumModels = ["toyota innova", "toyota fortuner", "maruti suzuki ertiga"];
+  if (compactModels.some((model) => normalizedName.includes(model))) return "Compact";
+  if (sedanModels.some((model) => normalizedName.includes(model))) return "Sedan";
+  if (premiumModels.some((model) => normalizedName.includes(model))) return "Premium";
+  return "SUV";
+}
+
+function getCustomerVehicleLabel(car: AvailableCar) {
+  const category = getCustomerVehicleCategory(car.name);
+  const fuel = (car.fuel_type ?? "").toLowerCase();
+  if (fuel === "ev") return `Electric ${category}`;
+  if (fuel === "hybrid") return `Hybrid ${category}`;
+  return category;
+}
+
 function dateRangeLabel(pickup?: string | null, returned?: string | null) {
   if (!pickup || !returned) return "Dates not recorded";
   return `${displayDate(pickup)} → ${displayDate(returned)}`;
@@ -424,7 +443,28 @@ export default function CustomerBookings() {
                 <label>Sort by<select value={sortOrder} onChange={(event) => { setSortOrder(event.target.value); setCarPage(1); }}><option value="featured">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
               </div>
               <div className="customer-fleet-results-bar" id="customer-car-results" role="status"><span>Showing {firstVisibleCar}–{lastVisibleCar} of {filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span>{selectedCar ? <span className="customer-selected-label">Selected · {selectedCar.name}</span> : checkingAvailability ? <span>Checking availability for your dates…</span> : currentAvailableIds ? <span>Booked cars are dimmed for these dates</span> : availabilityCheckErrorKey === availabilityKey && availabilityKey ? <span>Availability check failed. Please adjust your dates and try again.</span> : <span>Choose dates below to check availability</span>}</div>
-              {visibleCars.length ? <div className="customer-car-grid">{visibleCars.map((car, index) => { const isBooked = currentAvailableIds !== null && !currentAvailableIds.has(car.id); const isSelected = !isBooked && String(car.id) === selectedId; const studio = getFleetStudioVisual(car.name, car.fuel_type, car.city); const seatCount = Number.parseInt(car.capacity, 10); return <article className={`customer-car-card ${isSelected ? "is-selected" : ""} ${isBooked ? "is-booked" : ""}`} key={car.id}><div className={`customer-car-card-image ${studio ? "has-studio-render" : ""}`}>{studio ? <div className="customer-car-card-studio" role="img" aria-label={`${car.name}, illustrative studio render`} style={{ backgroundImage: `url("${studio.image}")`, backgroundPosition: studio.position }} /> : car.image ? <Image src={car.image} alt={`${car.name} rental car`} fill sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" unoptimized={car.image.startsWith("http")} /> : <span aria-hidden="true">ROVE / FLEET</span>}<span className="customer-car-card-image-index">{String((carPage - 1) * carsPerPage + index + 1).padStart(3, "0")}</span>{isBooked ? <span className="customer-car-booked-label" role="status">BOOKED</span> : null}</div><div className="customer-car-card-content"><div className="customer-car-card-title"><div><h4>{car.name}</h4><p>{car.city}{car.model_year ? ` · ${car.model_year}` : ""}</p></div><span className="customer-car-card-price"><strong>{rupees(car.rent)}</strong><small>per day</small></span></div><div className="customer-car-card-specs"><span>{car.fuel_type || "Fuel details on request"}</span><span>{seatCount ? `${seatCount} seats` : car.capacity}</span></div><button className="customer-car-select" type="button" aria-pressed={isSelected} disabled={isBooked} onClick={() => { setSelectedId(isSelected ? "" : String(car.id)); setReviewing(false); }}>{isBooked ? "Booked for these dates" : isSelected ? "Selected for your drive" : "Choose this car"}<span aria-hidden="true">{isBooked ? "×" : isSelected ? "✓" : "→"}</span></button></div></article>; })}</div> : <div className="customer-car-empty"><span aria-hidden="true">⌕</span><strong>No cars match these filters.</strong><p>Try a different city, fuel type, or daily budget.</p><button type="button" onClick={() => { setCarSearch(""); setFuelFilter("all"); setCityFilter("all"); setSeatFilter("all"); setPriceFilter("all"); setSortOrder("featured"); setSelectedId(""); setCarPage(1); }}>Clear all filters</button></div>}
+              {visibleCars.length ? <div className="customer-car-grid">{visibleCars.map((car, index) => {
+                const isBooked = currentAvailableIds !== null && !currentAvailableIds.has(car.id);
+                const isSelected = !isBooked && String(car.id) === selectedId;
+                const studio = getFleetStudioVisual(car.name, car.fuel_type, car.city);
+                const seatCount = Number.parseInt(car.capacity, 10);
+                return <article className={`customer-car-card ${isSelected ? "is-selected" : ""} ${isBooked ? "is-booked" : ""}`} key={car.id}>
+                  <div className={`customer-car-card-image ${studio ? "has-studio-render" : ""}`}>
+                    {studio ? <div className="customer-car-card-studio" role="img" aria-label={`${car.name}, illustrative studio render`} style={{ backgroundImage: `url("${studio.image}")`, backgroundPosition: studio.position }} /> : car.image ? <Image src={car.image} alt={`${car.name} rental car`} fill sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" unoptimized={car.image.startsWith("http")} /> : <span aria-hidden="true">ROVE / FLEET</span>}
+                    <span className="customer-car-card-image-index">{String((carPage - 1) * carsPerPage + index + 1).padStart(3, "0")}</span>
+                    {isBooked ? <span className="customer-car-booked-label" role="status">BOOKED</span> : null}
+                  </div>
+                  <div className="customer-car-card-content">
+                    <div className="customer-car-card-title"><div><h4>{car.name}</h4><p>{getCustomerVehicleLabel(car)}{car.model_year ? ` · ${car.model_year}` : ""}</p></div><span className="customer-car-card-price"><strong>{rupees(car.rent)}</strong><small>per day</small></span></div>
+                    <div className="customer-car-card-specs">
+                      <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3" /><path d="M5.5 20v-2.2a6.5 6.5 0 0 1 13 0V20" /></svg>{seatCount ? `${seatCount} seats` : car.capacity}</span>
+                      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5.5 13h5l-1 8 9-12h-5l1-6Z" /></svg>{car.fuel_type || "Fuel details on request"}</span>
+                      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>{car.city}</span>
+                    </div>
+                    <button className="customer-car-select" type="button" aria-pressed={isSelected} disabled={isBooked} onClick={() => { setSelectedId(isSelected ? "" : String(car.id)); setReviewing(false); }}>{isBooked ? "Booked for these dates" : isSelected ? "Selected for your drive" : "Choose this car"}<span aria-hidden="true">{isBooked ? "×" : isSelected ? "✓" : "→"}</span></button>
+                  </div>
+                </article>;
+              })}</div> : <div className="customer-car-empty"><span aria-hidden="true">⌕</span><strong>No cars match these filters.</strong><p>Try a different city, fuel type, or daily budget.</p><button type="button" onClick={() => { setCarSearch(""); setFuelFilter("all"); setCityFilter("all"); setSeatFilter("all"); setPriceFilter("all"); setSortOrder("featured"); setSelectedId(""); setCarPage(1); }}>Clear all filters</button></div>}
               {filteredCars.length > carsPerPage ? <nav className="customer-car-pagination" aria-label="Fleet pages"><button type="button" disabled={carPage === 1} onClick={() => setCarPage((page) => Math.max(1, page - 1))}>← Previous</button><span>Page <strong>{carPage}</strong> of {totalCarPages}</span><button type="button" disabled={carPage === totalCarPages} onClick={() => setCarPage((page) => Math.min(totalCarPages, page + 1))}>Next →</button></nav> : null}
             </div>
             <div className="customer-booking-dates">

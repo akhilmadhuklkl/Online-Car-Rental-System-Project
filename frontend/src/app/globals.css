@@ -1545,9 +1545,10 @@ svg {
 .customer-car-card-price { flex: 0 0 auto; display: grid; justify-items: end; gap: 2px; }
 .customer-car-card-price strong { color: var(--customer-lime); font-size: 18px; }
 .customer-car-card-price small { color: #969d94; font-size: 10px; }
-.customer-car-card-specs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 43px; padding-top: 12px; border-top: 1px solid #303630; }
+.customer-car-card-specs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 43px; padding-top: 12px; border-top: 1px solid #303630; }
 .customer-car-card-specs span { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; color: #b4bbb2; font-size: 10px; text-transform: capitalize; }
-.customer-car-card-specs span + span { padding-left: 10px; border-left: 1px solid #343a33; }
+.customer-car-card-specs span + span { padding-left: 9px; border-left: 1px solid #343a33; }
+.customer-car-card-specs svg { width: 17px; height: 17px; flex: 0 0 auto; fill: none; stroke: #aeb9ac; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .customer-car-select { position: relative; display: flex; width: 100%; min-height: 46px; align-items: center; justify-content: center; gap: 10px; padding: 0 38px 0 14px; border: 1px solid var(--customer-lime); border-radius: 9px; background: var(--customer-lime); color: #11160e; font-size: 12px; font-weight: 750; cursor: pointer; transition: background .2s ease, color .2s ease, border-color .2s ease, transform .2s ease; }
 .customer-car-select span { position: absolute; right: 14px; font-size: 16px; }
 .customer-car-select:hover, .customer-car-card.is-selected .customer-car-select { border-color: var(--customer-lime); background: var(--customer-lime); color: #11160e; }

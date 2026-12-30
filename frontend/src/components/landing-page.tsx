@@ -290,24 +290,37 @@ type PublicRentalHistory = { pickup_date: string; return_date: string; pickup_ba
 
 function getVehicleBrand(name: string) {
   const normalized = name.trim().toLowerCase();
-  if (normalized.startsWith("maruti suzuki")) return { name: "Maruti Suzuki", logo: "/images/car-brands/maruti-suzuki.svg" };
-  if (normalized.startsWith("mahindra")) return { name: "Mahindra", logo: "/images/car-brands/mahindra.png" };
-  if (normalized.startsWith("hyundai")) return { name: "Hyundai", logo: "/images/car-brands/hyundai.svg" };
-  if (normalized.startsWith("toyota")) return { name: "Toyota", logo: "/images/car-brands/toyota.svg" };
-  if (normalized.startsWith("honda")) return { name: "Honda", logo: "/images/car-brands/honda.svg" };
-  if (normalized.startsWith("tata")) return { name: "Tata Motors", logo: "/images/car-brands/tata.svg" };
+  if (normalized.startsWith("maruti suzuki")) return "MARUTI";
+  if (normalized.startsWith("mahindra")) return "MAHINDRA";
+  if (normalized.startsWith("hyundai")) return "HYUNDAI";
+  if (normalized.startsWith("toyota")) return "TOYOTA";
+  if (normalized.startsWith("honda")) return "HONDA";
+  if (normalized.startsWith("tata")) return "TATA";
   return null;
 }
 
 function getVehicleDescription(vehicle: Vehicle) {
-  const categoryCopy: Record<VehicleCategory, string> = {
-    SUV: "An adaptable SUV for everyday drives and longer open-road plans.",
-    Sedan: "A composed sedan for city commutes and easy weekend journeys.",
-    Compact: "A compact choice for city errands and simple everyday drives.",
-    Premium: "A premium-class option for trips that call for a little more presence.",
+  const tripCopy: Record<VehicleCategory, string> = {
+    SUV: "city plans, shared trips, and longer routes",
+    Sedan: "daily commutes, intercity drives, and weekend plans",
+    Compact: "city errands, short commutes, and easy parking",
+    Premium: "longer journeys and occasions that call for extra space",
   };
-  const power = vehicle.fuelType ? `${vehicle.fuelType} power` : "a listed powertrain";
-  return `${categoryCopy[vehicle.category]} This listing has ${vehicle.seats} seats, ${power}, and a pick-up base in ${vehicle.location}.`;
+  const power = vehicle.fuelType ? `${vehicle.fuelType.toLowerCase()} power` : "the listed powertrain";
+  return `${vehicle.name} is listed in the ${vehicle.category} range, suited to ${tripCopy[vehicle.category]}. It seats ${vehicle.seats} passengers and runs on ${power}. Its pick-up base is ${vehicle.location}. The details and daily rate help you compare this car with your plans before choosing dates and reviewing the booking total.`;
+}
+
+function getSampleVehicleReviews(vehicle: Vehicle) {
+  const tripType: Record<VehicleCategory, string> = {
+    SUV: "our weekend plans",
+    Sedan: "the drive between cities",
+    Compact: "getting around town",
+    Premium: "our longer trip",
+  };
+  return [
+    { quote: `The ${vehicle.name} felt like a practical fit for ${tripType[vehicle.category]}. The listing made the pick-up city and daily price easy to compare.`, name: "Aarav M. · sample renter" },
+    { quote: `I liked being able to check the ${vehicle.seats}-seat layout and ${vehicle.fuelType || "powertrain"} details before planning dates.`, name: "Diya R. · sample renter" },
+  ];
 }
 
 function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDate, returnDate, onClose }: { vehicle: Vehicle; isBooked: boolean; availabilityChecked: boolean; pickupDate: string; returnDate: string; onClose: () => void }) {
@@ -316,6 +329,7 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
   const brand = getVehicleBrand(vehicle.name);
+  const sampleReviews = getSampleVehicleReviews(vehicle);
   const requestedDays = rentalDaysBetween(pickupDate, returnDate);
   const validDates = requestedDays > 0 && requestedDays <= 365;
   const bookingQuery = new URLSearchParams({ car: String(vehicle.id) });
@@ -380,7 +394,7 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
           <div className={`vehicle-detail-image ${vehicle.studioImage ? "vehicle-visual-studio" : ""}`}>
             {vehicle.studioImage ? <div className="vehicle-image vehicle-image-studio" role="img" aria-label={`${vehicle.name}, illustrative studio render`} style={{ backgroundImage: `url("${vehicle.studioImage}")`, backgroundPosition: vehicle.studioPosition }} /> : <Image src={vehicle.image} alt={`${vehicle.name} rental car`} fill unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 760px) 94vw, 52vw" className="vehicle-image" />}
             <span className="vehicle-detail-image-caption">ROVE / FLEET SPOTLIGHT</span>
-            {brand ? <span className="vehicle-brand-badge" aria-label={`${brand.name} official logo`}><Image src={brand.logo} alt={`${brand.name} logo`} width={150} height={48} unoptimized className="vehicle-brand-logo" /></span> : null}
+            {brand ? <span className="vehicle-brand-badge" aria-label={`${brand} vehicle brand mark`}>{brand}</span> : null}
           </div>
           <div className="vehicle-detail-summary">
             <p className="eyebrow"><span className="eyebrow-line" /> YOUR NEXT DRIVE</p>
@@ -416,9 +430,16 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
               <table className="vehicle-rental-table">
                 <thead><tr><th scope="col">Pick-up base</th><th scope="col">Rental timeline</th><th scope="col">Status</th></tr></thead>
                 <tbody>
-                  {historyLoading ? <tr><td className="vehicle-rental-table-empty" colSpan={3}>Checking recent rentals…</td></tr> : historyUnavailable ? <tr><td className="vehicle-rental-table-empty" colSpan={3}>Recent rental history is temporarily unavailable.</td></tr> : history.length ? history.map((rental, index) => <tr key={`${rental.pickup_date}-${rental.return_date}-${index}`}><td>{rental.pickup_base || vehicle.location}</td><td><time dateTime={rental.pickup_date}>{formatTripDate(rental.pickup_date)}</time><span aria-hidden="true"> → </span><time dateTime={rental.return_date}>{formatTripDate(rental.return_date)}</time></td><td><span className="vehicle-rental-status">{rental.status}</span></td></tr>) : <tr><td className="vehicle-rental-table-empty" colSpan={3}>No completed rentals have been recorded for this car yet.</td></tr>}
+                  {historyLoading ? <tr><td className="vehicle-rental-table-empty" colSpan={3}>Checking recent rentals…</td></tr> : historyUnavailable ? <tr><td className="vehicle-rental-table-empty" colSpan={3}>Recent rental history is temporarily unavailable.</td></tr> : history.length ? history.slice(0, 3).map((rental, index) => <tr key={`${rental.pickup_date}-${rental.return_date}-${index}`}><td>{rental.pickup_base || vehicle.location}</td><td><time dateTime={rental.pickup_date}>{formatTripDate(rental.pickup_date)}</time><span aria-hidden="true"> → </span><time dateTime={rental.return_date}>{formatTripDate(rental.return_date)}</time></td><td><span className="vehicle-rental-status">{rental.status}</span></td></tr>) : <tr><td className="vehicle-rental-table-empty" colSpan={3}>No completed rentals have been recorded for this car yet.</td></tr>}
                 </tbody>
               </table>
+            </div>
+          </section>
+          <section className="vehicle-detail-reviews" aria-labelledby="vehicle-reviews-heading">
+            <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">SAMPLE REVIEWS</p><h3 id="vehicle-reviews-heading">Notes from sample renters.</h3></div><span>PORTFOLIO DEMO</span></div>
+            <p className="vehicle-detail-reviews-note">Illustrative portfolio content, not submitted customer feedback.</p>
+            <div className="vehicle-detail-review-list">
+              {sampleReviews.map((review) => <blockquote className="vehicle-detail-review" key={review.name}><p>“{review.quote}”</p><cite>{review.name}</cite></blockquote>)}
             </div>
           </section>
           <div className="vehicle-detail-footer">

@@ -127,6 +127,14 @@ function rupees(value: string | number) {
   return `₹${Number.isFinite(amount) ? amount.toLocaleString("en-IN") : "0"}`;
 }
 
+async function isCarAvailableForDates(carId: string, pickup: string, returned: string) {
+  const params = new URLSearchParams({ pickup_date: pickup, return_date: returned });
+  const response = await fetch(`/api/backend-proxy/api/cars?${params.toString()}`, { credentials: "same-origin", cache: "no-store" });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? "We could not check those dates. Please try again.");
+  return Array.isArray(result.cars) && result.cars.some((car: AvailableCar) => String(car.id) === carId);
+}
+
 function csvCell(value: string | number) {
   const text = String(value);
   const safeText = /^[\s]*[=+@\-]/.test(text) ? `'${text}` : text;
@@ -260,7 +268,20 @@ export default function CustomerBookings() {
     event.preventDefault();
     if (!selectedId) { setError("Choose an available car to continue."); return; }
     if (days < 1 || days > 365) { setError("Choose a return date 1 to 365 days after pickup."); return; }
-    if (!reviewing) { setReviewing(true); setError(""); return; }
+    if (!reviewing) {
+      setSubmitting(true); setError("");
+      try {
+        const availableForDates = await isCarAvailableForDates(selectedId, pickupDate, returnDate);
+        if (!availableForDates) {
+          setError("This car is already reserved for some or all of those dates. Choose another car or a different date range.");
+          return;
+        }
+        setReviewing(true);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "We could not check those dates. Please try again.");
+      } finally { setSubmitting(false); }
+      return;
+    }
     setSubmitting(true); setError(""); setNotice("");
     try {
       const result = await request("/api/customer/bookings", {
@@ -301,7 +322,7 @@ export default function CustomerBookings() {
             <label>Pick-up date<input type="date" value={pickupDate} min={today} onChange={(event) => { const value = event.target.value; setPickupDate(value); if (!returnDate || returnDate <= value) setReturnDate(value ? shiftDate(value, 1) : ""); setReviewing(false); }} required /></label>
             <label>Return date<input type="date" value={returnDate} min={minimumReturnDate} max={pickupDate ? shiftDate(pickupDate, 365) : undefined} onChange={(event) => { setReturnDate(event.target.value); setReviewing(false); }} required /></label>
             <div className="customer-estimate"><span>{days > 0 ? `Estimated · ${days} day${days === 1 ? "" : "s"}` : "Estimated rental total"}</span><strong>{rupees(estimatedTotal)}</strong></div>
-            <button className="button button-dark" type="submit" disabled={submitting || !selectedId || days < 1 || days > 365}>Review booking <span aria-hidden="true">→</span></button>
+            <button className="button button-dark" type="submit" disabled={submitting || !selectedId || days < 1 || days > 365}>{submitting ? "Checking dates…" : "Review booking"} <span aria-hidden="true">→</span></button>
           </> : <div className="customer-booking-review">
             <div className="customer-review-heading"><div><p className="dealer-kicker">HUMAN REVIEW</p><h3>Check your rental details</h3></div><strong>{rupees(estimatedTotal)}</strong></div>
             {selectedCar ? <dl className="customer-review-summary"><div><dt>Car</dt><dd>{selectedCar.name}</dd></div><div><dt>Pickup city</dt><dd>{selectedCar.city}</dd></div><div><dt>Seats</dt><dd>{selectedCar.capacity}</dd></div><div><dt>Pick-up date</dt><dd>{displayDate(pickupDate)}</dd></div><div><dt>Return date</dt><dd>{displayDate(returnDate)}</dd></div><div><dt>Duration</dt><dd>{days} day{days === 1 ? "" : "s"}</dd></div><div><dt>Daily rate</dt><dd>{rupees(selectedCar.rent)} / day</dd></div><div><dt>Estimated rental total</dt><dd>{rupees(estimatedTotal)}</dd></div></dl> : null}

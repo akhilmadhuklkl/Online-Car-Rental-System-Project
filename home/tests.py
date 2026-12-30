@@ -467,7 +467,7 @@ class CustomerAccessApiTests(TestCase):
         self.assertEqual(response.json()["booking"]["rent"], "3600")
         car.refresh_from_db()
         dealer.refresh_from_db()
-        self.assertFalse(car.is_available)
+        self.assertTrue(car.is_available)
         self.assertEqual(dealer.earnings, 3600)
 
         cancel_response = self.client.post(reverse("api_cancel_customer_booking", args=[booking_id]))
@@ -476,6 +476,66 @@ class CustomerAccessApiTests(TestCase):
         dealer.refresh_from_db()
         self.assertTrue(car.is_available)
         self.assertEqual(dealer.earnings, 0)
+
+    def test_same_car_can_be_booked_for_non_overlapping_dates_only(self):
+        dealer_location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="dates-dealer@example.test", password="DealerPass!842")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=dealer_location)
+        car = Car.objects.create(
+            name="Date-aware test car",
+            car_dealer=dealer,
+            capacity="5",
+            location=dealer_location,
+            rent="1800",
+            fuel_type="Petrol",
+            is_available=True,
+        )
+        customer_user = User.objects.create_user(username="dates-customer@example.test", password="CustomerPass!842")
+        Customer.objects.create(user=customer_user, phone="9876543211", location=dealer_location, type="Customer")
+        self.client.force_login(customer_user)
+        pickup = timezone.localdate() + timedelta(days=10)
+        returned = pickup + timedelta(days=2)
+
+        first = self.client.post(
+            reverse("api_customer_bookings"),
+            data=json.dumps({"car_id": car.pk, "pickup_date": pickup.isoformat(), "return_date": returned.isoformat()}),
+            content_type="application/json",
+        )
+        overlap = self.client.post(
+            reverse("api_customer_bookings"),
+            data=json.dumps({"car_id": car.pk, "pickup_date": (pickup + timedelta(days=1)).isoformat(), "return_date": (returned + timedelta(days=1)).isoformat()}),
+            content_type="application/json",
+        )
+        adjacent = self.client.post(
+            reverse("api_customer_bookings"),
+            data=json.dumps({"car_id": car.pk, "pickup_date": returned.isoformat(), "return_date": (returned + timedelta(days=2)).isoformat()}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(overlap.status_code, 409)
+        self.assertIn("already reserved", overlap.json()["error"])
+        self.assertEqual(adjacent.status_code, 201)
+        car.refresh_from_db()
+        dealer.refresh_from_db()
+        self.assertTrue(car.is_available)
+        self.assertEqual(dealer.earnings, 7200)
+
+        conflicting_list = self.client.get(reverse("api_public_cars"), {"pickup_date": pickup.isoformat(), "return_date": returned.isoformat()})
+        available_list = self.client.get(reverse("api_public_cars"), {"pickup_date": (returned + timedelta(days=2)).isoformat(), "return_date": (returned + timedelta(days=4)).isoformat()})
+        self.assertEqual(conflicting_list.status_code, 200)
+        self.assertNotIn(car.pk, {item["id"] for item in conflicting_list.json()["cars"]})
+        self.assertEqual(available_list.status_code, 200)
+        self.assertIn(car.pk, {item["id"] for item in available_list.json()["cars"]})
+
+    def test_public_car_date_filter_rejects_incomplete_or_invalid_ranges(self):
+        incomplete = self.client.get(reverse("api_public_cars"), {"pickup_date": (timezone.localdate() + timedelta(days=1)).isoformat()})
+        invalid = self.client.get(reverse("api_public_cars"), {"pickup_date": "tomorrow", "return_date": "next-week"})
+        too_long = self.client.get(reverse("api_public_cars"), {"pickup_date": (timezone.localdate() + timedelta(days=1)).isoformat(), "return_date": (timezone.localdate() + timedelta(days=367)).isoformat()})
+
+        self.assertEqual(incomplete.status_code, 400)
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(too_long.status_code, 400)
 
 
 class DealerAccessApiTests(TestCase):

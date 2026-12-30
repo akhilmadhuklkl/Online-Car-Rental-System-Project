@@ -13,6 +13,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.core.exceptions import ValidationError
@@ -134,13 +135,38 @@ def _booking_status(order, today=None):
 
 def _has_car_date_conflict(car_id, pickup_date, return_date, exclude_order_id):
     """Treat rentals as [pickup, return) ranges so same-day handovers can work."""
-    return Order.objects.filter(
+    conflicts = Order.objects.filter(
         car_id=car_id,
         is_cancelled=False,
         is_complete=False,
         pickup_date__lt=return_date,
         return_date__gt=pickup_date,
-    ).exclude(pk=exclude_order_id).exists()
+    )
+    if exclude_order_id is not None:
+        conflicts = conflicts.exclude(pk=exclude_order_id)
+    return conflicts.exists()
+
+
+def _requested_date_range(request):
+    pickup_text = request.GET.get("pickup_date", "").strip()
+    return_text = request.GET.get("return_date", "").strip()
+    if not pickup_text and not return_text:
+        return None, None
+    if not pickup_text or not return_text:
+        return None, "Choose both a pick-up date and a return date."
+    try:
+        pickup_date = date.fromisoformat(pickup_text)
+        return_date = date.fromisoformat(return_text)
+    except ValueError:
+        return None, "Enter valid pick-up and return dates."
+    if pickup_date.isoformat() != pickup_text or return_date.isoformat() != return_text:
+        return None, "Enter dates in YYYY-MM-DD format."
+    if pickup_date < timezone.localdate():
+        return None, "Pick-up date cannot be in the past."
+    days = (return_date - pickup_date).days
+    if not 1 <= days <= 365:
+        return None, "Choose a return date 1 to 365 days after pick-up."
+    return (pickup_date, return_date), None
 
 
 def _reschedule_history(order):
@@ -209,7 +235,20 @@ def csrf_token(request):
 
 @require_GET
 def public_cars(request):
+    requested_range, error = _requested_date_range(request)
+    if error:
+        return JsonResponse({"error": error}, status=400)
     cars = Car.objects.filter(is_available=True).select_related("location").order_by("id")
+    if requested_range:
+        pickup_date, return_date = requested_range
+        conflicting_orders = Order.objects.filter(
+            car_id=OuterRef("pk"),
+            is_cancelled=False,
+            is_complete=False,
+            pickup_date__lt=return_date,
+            return_date__gt=pickup_date,
+        )
+        cars = cars.annotate(has_date_conflict=Exists(conflicting_orders)).filter(has_date_conflict=False)
     return JsonResponse({"cars": [_car_data(car) for car in cars]})
 
 
@@ -374,6 +413,8 @@ def customer_bookings_api(request, customer):
         car = Car.objects.select_for_update().select_related("car_dealer", "location").filter(pk=car_id, is_available=True).first()
         if car is None:
             return JsonResponse({"error": "This car is no longer available. Refresh the fleet and choose another."}, status=409)
+        if _has_car_date_conflict(car.pk, pickup_date, return_date, None):
+            return JsonResponse({"error": "This car is already reserved for some or all of those dates. Choose another car or a different date range."}, status=409)
         try:
             daily_rent = int(car.rent)
         except (TypeError, ValueError):
@@ -391,8 +432,6 @@ def customer_bookings_api(request, customer):
             pickup_date=pickup_date,
             return_date=return_date,
         )
-        car.is_available = False
-        car.save(update_fields=["is_available"])
         car.car_dealer.earnings += total
         car.car_dealer.save(update_fields=["earnings"])
     return JsonResponse({"ok": True, "booking": {

@@ -1692,6 +1692,19 @@ svg {
 .fleet-modal-more { gap: 8px; }
 .fleet-modal :focus-visible { outline: 2px solid #b8ff36; outline-offset: 3px; }
 
+/* Homepage fleet pagination */
+.fleet-pagination { display: grid; justify-items: center; gap: 12px; margin: 32px auto 0; }
+.fleet-pagination > p { margin: 0; color: #9ba398; font-size: 10px; }
+.fleet-pagination > p strong { color: #e8eee5; font-weight: 650; }
+.fleet-pagination-controls { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.fleet-page-number, .fleet-page-arrow { display: inline-flex; min-width: 38px; min-height: 38px; align-items: center; justify-content: center; gap: 7px; padding: 0 10px; border: 1px solid #343c34; border-radius: 7px; background: #101411; color: #c4ccc0; font: inherit; font-size: 11px; cursor: pointer; transition: border-color .18s ease, color .18s ease, background .18s ease, transform .18s ease; }
+.fleet-page-number:hover, .fleet-page-arrow:hover:not(:disabled) { transform: translateY(-1px); border-color: #b8ff36; color: #caff79; }
+.fleet-page-number.active { border-color: #b8ff36; background: #b8ff36; color: #11160e; font-weight: 750; }
+.fleet-page-ellipsis { min-width: 20px; color: #778174; text-align: center; }
+.fleet-page-arrow { padding-inline: 12px; }
+.fleet-page-arrow:disabled { opacity: .42; cursor: not-allowed; }
+.fleet-pagination :focus-visible { outline: 2px solid #b8ff36; outline-offset: 3px; }
+
 @media (max-width: 700px) {
   .fleet-modal-backdrop { padding: 0; }
   .fleet-modal { width: 100%; height: 100dvh; max-height: 100dvh; border: 0; }
@@ -1703,6 +1716,9 @@ svg {
   .fleet-modal-grid { grid-template-columns: 1fr; gap: 14px; }
   .fleet-modal-grid .vehicle-visual { height: auto; aspect-ratio: 3 / 2; }
   .fleet-modal-grid .vehicle-card-heading h3 { font-size: 17px; }
+  .fleet-pagination { margin-top: 24px; }
+  .fleet-pagination-controls { width: 100%; gap: 4px; }
+  .fleet-page-number, .fleet-page-arrow { min-width: 34px; min-height: 36px; padding-inline: 8px; }
 }
 
 @media (max-width: 390px) {
@@ -1710,6 +1726,7 @@ svg {
   .fleet-modal-content { padding-inline: 14px; }
   .fleet-modal-grid .vehicle-info { padding: 14px; }
   .fleet-modal-grid .vehicle-card-heading { gap: 8px; }
+  .fleet-page-arrow span { display: none; }
 }
 
 /* Landing-page brand stays at the top of the hero and leaves while the page scrolls. */

@@ -314,6 +314,7 @@ export default function LandingPage() {
   const [fuelFilter, setFuelFilter] = useState<FuelFilter>("All fuels");
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("");
+  const [fleetPageState, setFleetPageState] = useState<{ key: string; page: number }>({ key: "", page: 1 });
   const [pickupDate, setPickupDate] = useState("");
   const [returnDate, setReturnDate] = useState("");
   const [today, setToday] = useState("");
@@ -429,17 +430,26 @@ export default function LandingPage() {
     const searchable = `${vehicle.name} ${vehicle.category} ${vehicle.location}`.toLowerCase();
     return matchesCategory && matchesFuel && searchable.includes(query.trim().toLowerCase()) && (!location.trim() || vehicle.location.toLowerCase().includes(location.trim().toLowerCase()));
   }), [catalog, category, fuelFilter, location, query]);
-  const matchingVehicles = useMemo(() => {
-    const unique = [...new Map(matchingListings.map((vehicle) => [`${vehicle.name.toLowerCase()}:${vehicle.fuelType?.toLowerCase() ?? "unknown"}:${vehicle.modelYear ?? ""}`, vehicle])).values()];
+  const fleetFilterKey = `${category}|${fuelFilter}|${location}|${query}`;
+  const fleetPage = fleetPageState.key === fleetFilterKey ? fleetPageState.page : 1;
+  const diversifiedListings = useMemo(() => {
     const fuelOrder = ["Petrol", "Diesel", "CNG", "EV", "Hybrid"];
-    const groups = fuelOrder.map((fuel) => unique.filter((vehicle) => vehicle.fuelType?.toLowerCase() === fuel.toLowerCase()));
+    const groups = [
+      ...fuelOrder.map((fuel) => matchingListings.filter((vehicle) => vehicle.fuelType?.toLowerCase() === fuel.toLowerCase())),
+      matchingListings.filter((vehicle) => !fuelOrder.some((fuel) => vehicle.fuelType?.toLowerCase() === fuel.toLowerCase())),
+    ];
     const diversified: Vehicle[] = [];
     for (let index = 0; groups.some((group) => index < group.length); index += 1) {
       for (const group of groups) if (group[index]) diversified.push(group[index]);
     }
     return diversified;
   }, [matchingListings]);
-  const shownVehicles = matchingVehicles.slice(0, 12);
+  const fleetPageSize = 12;
+  const fleetPageCount = Math.max(1, Math.ceil(diversifiedListings.length / fleetPageSize));
+  const currentFleetPage = Math.min(fleetPage, fleetPageCount);
+  const pageWindowStart = Math.max(1, Math.min(currentFleetPage - 2, fleetPageCount - 4));
+  const visiblePageNumbers = Array.from({ length: Math.min(5, fleetPageCount) }, (_, index) => pageWindowStart + index);
+  const shownVehicles = diversifiedListings.slice((currentFleetPage - 1) * fleetPageSize, currentFleetPage * fleetPageSize);
   const modalVehicles = matchingListings.slice(0, modalVisibleCount);
   const fleetMetrics = useMemo(() => [
     { value: catalog.length, label: "demo cars across cities" },
@@ -451,6 +461,12 @@ export default function LandingPage() {
   function searchFleet(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     document.getElementById("fleet")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function changeFleetPage(page: number) {
+    const nextPage = Math.max(1, Math.min(page, fleetPageCount));
+    setFleetPageState({ key: fleetFilterKey, page: nextPage });
+    document.getElementById("fleet")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function openFleet() {
@@ -501,7 +517,16 @@ export default function LandingPage() {
         <div className="fleet-toolbar"><div className="category-tabs" role="group" aria-label="Filter by car type">{categories.map((item) => <button className={`category-tab ${category === item ? "active" : ""}`} type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="fleet-search"><span aria-hidden="true">⌕</span><input aria-label="Search cars by name, type or city" placeholder="Search cars or cities" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label></div>
         <div className="fuel-filter-tabs" role="group" aria-label="Filter by fuel type">{fuelFilters.map((item) => { const count = item === "All fuels" ? new Set(catalog.map((car) => `${car.name}:${car.fuelType}`)).size : new Set(catalog.filter((car) => car.fuelType?.toLowerCase() === item.toLowerCase()).map((car) => `${car.name}:${car.fuelType}`)).size; return <button className={`fuel-filter ${fuelFilter === item ? "active" : ""}`} type="button" key={item} aria-pressed={fuelFilter === item} onClick={() => setFuelFilter(item)}>{item}<span className="fuel-filter-count">{count}</span></button>; })}</div>
         {!catalogLoaded ? <div className="vehicle-loading" role="status">Loading the demo fleet…</div> : shownVehicles.length > 0 ? <div className="vehicle-grid">{shownVehicles.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(vehicle.id)} pickupDate={pickupDate} returnDate={returnDate} />)}</div> : <div className="empty-state"><span>⌕</span><h3>No rides found just yet</h3><p>Try another city or clear your filters to see the full fleet.</p><button className="text-link" type="button" onClick={() => { setQuery(""); setLocation(""); setCategory("All cars"); setFuelFilter("All fuels"); }}>Clear filters <ArrowIcon /></button></div>}
-        {matchingListings.length > shownVehicles.length ? <button className="button button-outline load-more" type="button" onClick={openFleet}>Explore all {matchingListings.length} cars <ArrowIcon /></button> : null}
+        {diversifiedListings.length > fleetPageSize ? <nav className="fleet-pagination" aria-label="Homepage fleet pages">
+          <p aria-live="polite">Showing <strong>{(currentFleetPage - 1) * fleetPageSize + 1}–{Math.min(currentFleetPage * fleetPageSize, diversifiedListings.length)}</strong> of <strong>{diversifiedListings.length}</strong> cars</p>
+          <div className="fleet-pagination-controls">
+            <button className="fleet-page-arrow" type="button" aria-label="Previous fleet page" disabled={currentFleetPage === 1} onClick={() => changeFleetPage(currentFleetPage - 1)}>← <span>Previous</span></button>
+            {pageWindowStart > 1 ? <><button className="fleet-page-number" type="button" aria-label="Page 1" onClick={() => changeFleetPage(1)}>1</button>{pageWindowStart > 2 ? <span className="fleet-page-ellipsis" aria-hidden="true">…</span> : null}</> : null}
+            {visiblePageNumbers.map((page) => <button className={`fleet-page-number ${page === currentFleetPage ? "active" : ""}`} type="button" aria-label={`Page ${page}`} aria-current={page === currentFleetPage ? "page" : undefined} key={page} onClick={() => changeFleetPage(page)}>{page}</button>)}
+            {pageWindowStart + visiblePageNumbers.length - 1 < fleetPageCount ? <>{pageWindowStart + visiblePageNumbers.length < fleetPageCount ? <span className="fleet-page-ellipsis" aria-hidden="true">…</span> : null}<button className="fleet-page-number" type="button" aria-label={`Page ${fleetPageCount}`} onClick={() => changeFleetPage(fleetPageCount)}>{fleetPageCount}</button></> : null}
+            <button className="fleet-page-arrow" type="button" aria-label="Next fleet page" disabled={currentFleetPage === fleetPageCount} onClick={() => changeFleetPage(currentFleetPage + 1)}><span>Next</span> →</button>
+          </div>
+        </nav> : null}
       </section>
 
       {fleetOpen ? <div className="fleet-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFleetOpen(false); }}>

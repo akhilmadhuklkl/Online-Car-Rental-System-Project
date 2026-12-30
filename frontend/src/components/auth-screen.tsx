@@ -8,11 +8,15 @@ type AuthScreenProps = {
   audience: "customer" | "host";
   mode: "login" | "signup";
 };
+type AuthField = "name" | "email" | "phone" | "city" | "password";
+type AuthFieldErrors = Partial<Record<AuthField, string>>;
 
 export default function AuthScreen({ audience, mode }: AuthScreenProps) {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
+  const [showPassword, setShowPassword] = useState(false);
   const isHost = audience === "host";
   const signup = mode === "signup";
   const portfolioDemo = process.env.NEXT_PUBLIC_PORTFOLIO_DEMO === "true";
@@ -22,7 +26,42 @@ export default function AuthScreen({ audience, mode }: AuthScreenProps) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canAuthenticate || submitting) return;
-    void signIn(new FormData(event.currentTarget));
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    setMessage("");
+    setFieldErrors({});
+    if (signup && !isHost) {
+      const errors: AuthFieldErrors = {};
+      const name = String(formData.get("name") ?? "").trim();
+      const email = String(formData.get("email") ?? "").trim();
+      const phone = String(formData.get("phone") ?? "").trim();
+      const city = String(formData.get("city") ?? "").trim();
+      const password = String(formData.get("password") ?? "");
+      if (!name) errors.name = "Enter your full name.";
+      if (!email) errors.email = "Enter your email address.";
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email address, such as you@example.com.";
+      if (!phone) errors.phone = "Enter your 10-digit mobile number.";
+      else if (!/^\d{10}$/.test(phone)) errors.phone = "Use 10 digits with no spaces or symbols.";
+      if (!city) errors.city = "Enter the city where you’re based.";
+      if (!password) errors.password = "Create a password to continue.";
+      else if (password.length < 8) errors.password = "Use at least 8 characters for your password.";
+      if (Object.keys(errors).length) {
+        setFieldErrors(errors);
+        const firstInvalidField = Object.keys(errors)[0];
+        form.querySelector<HTMLInputElement>(`[name="${firstInvalidField}"]`)?.focus();
+        return;
+      }
+    }
+    void signIn(formData);
+  }
+
+  function clearFieldError(field: AuthField) {
+    setFieldErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
   }
 
   async function signIn(form: FormData) {
@@ -51,7 +90,22 @@ export default function AuthScreen({ audience, mode }: AuthScreenProps) {
         router.push(`/customer/bookings${selectedCar ? `?car=${encodeURIComponent(selectedCar)}` : ""}`);
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to reach the sign-in service. Try again.");
+      const errorMessage = error instanceof Error ? error.message : "Unable to reach the sign-in service. Try again.";
+      const normalizedError = errorMessage.toLowerCase();
+      const errorField = signup && !isHost
+        ? normalizedError.includes("email") || normalizedError.includes("account with that") ? "email"
+          : normalizedError.includes("phone") ? "phone"
+            : normalizedError.includes("city") ? "city"
+              : normalizedError.includes("name") ? "name"
+                : normalizedError.includes("password") ? "password"
+                  : null
+        : null;
+      if (errorField) {
+        setFieldErrors({ [errorField]: errorMessage });
+        setMessage("");
+      } else {
+        setMessage(errorMessage);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -65,11 +119,11 @@ export default function AuthScreen({ audience, mode }: AuthScreenProps) {
         <h1>{signup ? "A little more " : "Good to see "}<em>{signup ? "freedom." : "you."}</em></h1>
         <p className="auth-intro">{isHost ? (signup ? "Dealer accounts are created by the Rove owner. Contact them to request access." : "Sign in to manage your vehicles, bookings and earnings.") : signup ? "Create an account to get ready for the road ahead." : "Sign in to pick up where your journey left off."}</p>
         {portfolioDemo ? <p className="auth-message" role="status">{isHost ? "Dealer sign-in and management remain disabled in this portfolio preview." : canAuthenticate ? "Customer sign-in and account creation are enabled. Bookings remain read-only in this portfolio preview." : "This is a read-only portfolio preview. Customer account access and bookings are disabled."}</p> : null}
-        {isHost && signup ? null : <form className="auth-form" onSubmit={submit}>
-          {signup ? <label>Full name<input name="name" autoComplete="name" required maxLength={150} placeholder="Your name" /></label> : null}
-          <label>{isHost ? "Email or username" : "Email address"}<input name="email" type={isHost ? "text" : "email"} autoComplete={signup ? "email" : "username"} required placeholder={isHost ? "Your dealer login" : "you@example.com"} /></label>
-          {signup && !isHost ? <><label>Phone number<input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{10}" maxLength={10} minLength={10} required placeholder="10-digit mobile number" /></label><label>City<input name="city" autoComplete="address-level2" required maxLength={50} placeholder="Your city" /></label></> : null}
-          <label>Password<input name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} required minLength={8} placeholder="At least 8 characters" /></label>
+        {isHost && signup ? null : <form className="auth-form" onSubmit={submit} noValidate={signup && !isHost}>
+          {signup ? <label>Full name<input name="name" autoComplete="name" required maxLength={150} placeholder="Your name" aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? "auth-name-error" : undefined} onChange={() => clearFieldError("name")} />{fieldErrors.name ? <span className="auth-field-error" id="auth-name-error" role="alert">{fieldErrors.name}</span> : null}</label> : null}
+          <label>{isHost ? "Email or username" : "Email address"}<input name="email" type={isHost ? "text" : "email"} autoComplete={signup ? "email" : "username"} required placeholder={isHost ? "Your dealer login" : "you@example.com"} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "auth-email-error" : undefined} onChange={() => clearFieldError("email")} />{fieldErrors.email ? <span className="auth-field-error" id="auth-email-error" role="alert">{fieldErrors.email}</span> : null}</label>
+          {signup && !isHost ? <><label>Phone number<input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{10}" maxLength={10} minLength={10} required placeholder="10-digit mobile number" aria-invalid={Boolean(fieldErrors.phone)} aria-describedby={fieldErrors.phone ? "auth-phone-error" : undefined} onChange={() => clearFieldError("phone")} />{fieldErrors.phone ? <span className="auth-field-error" id="auth-phone-error" role="alert">{fieldErrors.phone}</span> : null}</label><label>City<input name="city" autoComplete="address-level2" required maxLength={50} placeholder="Your city" aria-invalid={Boolean(fieldErrors.city)} aria-describedby={fieldErrors.city ? "auth-city-error" : undefined} onChange={() => clearFieldError("city")} />{fieldErrors.city ? <span className="auth-field-error" id="auth-city-error" role="alert">{fieldErrors.city}</span> : null}</label></> : null}
+          <label>Password<div className="auth-password-field"><input name="password" type={showPassword ? "text" : "password"} autoComplete={signup ? "new-password" : "current-password"} required minLength={8} placeholder={signup ? "Create a password" : "Enter your password"} aria-invalid={Boolean(fieldErrors.password)} aria-describedby={`${signup && !isHost ? "auth-password-hint " : ""}${fieldErrors.password ? "auth-password-error" : ""}`.trim() || undefined} onChange={() => clearFieldError("password")} /><button className="auth-password-toggle" type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? "Hide" : "Show"}</button></div>{signup && !isHost ? <span className="auth-field-hint" id="auth-password-hint">Use at least 8 characters. Avoid common passwords and personal details.</span> : null}{fieldErrors.password ? <span className="auth-field-error" id="auth-password-error" role="alert">{fieldErrors.password}</span> : null}</label>
           <button className="button button-dark" type="submit" disabled={!canAuthenticate || submitting}>{submitting ? signup ? "Creating account…" : "Signing in…" : isHost ? "Dealer sign in" : signup ? "Create account" : "Log in"}</button>
         </form>}
         {message ? <p className="auth-message" role="status">{message}</p> : null}

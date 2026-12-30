@@ -303,6 +303,14 @@ main { overflow: hidden; }
 .auth-form { display: grid; gap: 17px; margin-top: 28px; }
 .auth-form label { display: grid; gap: 8px; color: #485348; font-size: 11px; font-weight: 700; }
 .auth-form input { min-height: 46px; padding: 0 12px; border: 1px solid #dfe0d8; border-radius: 3px; color: var(--ink); background: #fff; font-size: 12px; }
+.auth-password-field { position: relative; display: flex; align-items: center; }
+.auth-password-field input { width: 100%; padding-right: 62px; }
+.auth-password-toggle { position: absolute; right: 8px; display: grid; min-width: 42px; min-height: 34px; place-items: center; border: 0; background: transparent; color: #58654f; cursor: pointer; font-size: 10px; font-weight: 700; }
+.auth-field-hint, .auth-field-error { font-size: 10px; font-weight: 400; line-height: 1.5; }
+.auth-field-hint { color: #858d82; }
+.auth-field-error { color: #b65a4c; }
+.auth-form input[aria-invalid="true"] { border-color: #c66a59; }
+.auth-password-toggle:focus-visible { outline: 2px solid #a9c76b; outline-offset: 2px; }
 .auth-form input:focus-visible { outline: 2px solid #a9c76b; outline-offset: 2px; }
 .auth-form .button { margin-top: 4px; }
 .auth-message { padding: 12px; background: #f4f5ee; color: #4c6044; font-size: 11px; line-height: 1.6; }
@@ -569,6 +577,11 @@ body { font-family: "Rove Poppins", Poppins, Arial, sans-serif; }
 .auth-form input { border-color: #414b42; color: #f3f5f1; background: #0b0e0c; }
 .auth-form input::placeholder { color: #838d83; }
 .auth-form input:focus-visible { outline-color: #b8ff36; }
+.auth-password-toggle { color: #caff79; }
+.auth-password-toggle:focus-visible { outline-color: #b8ff36; }
+.auth-field-hint { color: #a8b2a6; }
+.auth-field-error { color: #ffb3a7; }
+.auth-form input[aria-invalid="true"] { border-color: #e18473; }
 .auth-message { background: #1a2418; color: #d5ff9c; border-left: 2px solid #b8ff36; }
 .auth-switch a { color: #caff79; }
 .auth-footnote { color: #a8b0a6; }

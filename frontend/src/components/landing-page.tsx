@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import RoveAssistant from "./rove-assistant";
+import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 
 type VehicleCategory = "SUV" | "Sedan" | "Compact" | "Premium";
 type FuelFilter = "All fuels" | "Petrol" | "Diesel" | "CNG" | "EV" | "Hybrid";
@@ -33,46 +34,6 @@ type Vehicle = {
 // Serve the generated studio assets from Next.js public so local previews do
 // not depend on GitHub's raw-file host or a network connection.
 const repositoryImage = (path: string) => path;
-const studioModelKeys = [
-  "maruti suzuki swift|petrol", "maruti suzuki baleno|petrol", "maruti suzuki dzire|petrol",
-  "maruti suzuki wagon r|cng", "maruti suzuki ertiga|petrol", "maruti suzuki brezza|petrol",
-  "maruti suzuki grand vitara|hybrid", "maruti suzuki alto 800|petrol", "hyundai santro|petrol",
-  "hyundai grand i10 nios|cng", "hyundai i20|petrol", "hyundai creta|diesel",
-  "hyundai creta|petrol", "hyundai venue|petrol", "hyundai aura|cng", "hyundai exter|cng",
-  "tata tiago|petrol", "tata tiago|cng", "tata tiago ev|ev", "tata tigor|cng",
-  "tata punch|petrol", "tata punch ev|ev", "tata altroz|diesel", "tata nexon|petrol",
-  "tata nexon ev|ev", "tata harrier|diesel", "tata safari|diesel", "tata nano|petrol",
-  "mahindra thar|diesel", "mahindra scorpio classic|diesel", "mahindra scorpio n|petrol",
-  "mahindra xuv700|diesel", "mahindra xuv700|petrol", "mahindra xuv500|diesel",
-  "mahindra bolero|diesel", "mahindra xuv 3xo|petrol", "mahindra be 6|ev",
-  "toyota innova crysta|diesel", "toyota innova hycross|hybrid", "toyota fortuner|diesel",
-  "toyota glanza|petrol", "honda city|petrol", "honda city e:hev|hybrid", "hyundai eon|petrol",
-  "tata sierra|petrol", "tata sierra|diesel", "mahindra xev 9s|ev", "mahindra xuv 7xo|petrol",
-  "mahindra xuv 7xo|diesel", "maruti suzuki e vitara|ev",
-];
-const studioFrames = new Map(studioModelKeys.map((key, index) => {
-  const sheet = Math.floor(index / 9) + 1;
-  const cell = index % 9;
-  const column = cell % 3;
-  const row = Math.floor(cell / 3);
-  return [key, {
-    image: repositoryImage(`/images/cars/studio/fleet-studio-${String(sheet).padStart(2, "0")}.png`),
-    position: `${column * 50}% ${row * 50}%`,
-  }] as const;
-}));
-const cityPaintHues: Record<string, number> = {
-  kochi: 0,
-  thiruvananthapuram: 55,
-  kozhikode: 125,
-  bengaluru: 200,
-  chennai: 245,
-  hyderabad: 300,
-  mumbai: 35,
-  pune: 150,
-  delhi: 215,
-  jaipur: 325,
-};
-
 function shuffleFleet<T>(items: T[]): T[] {
   const shuffled = [...items];
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
@@ -96,7 +57,7 @@ const featuredCars = [
   { id: 910, name: "Maruti Grand Vitara", model: "maruti suzuki grand vitara|hybrid", category: "SUV" as const, location: "Alappuzha", seats: 5, price: 3400, fuel: "Hybrid" },
 ];
 const vehicles: Vehicle[] = featuredCars.map((car) => {
-  const frame = studioFrames.get(car.model);
+  const frame = getFleetStudioVisual(car.name, car.fuel, car.location);
   const cutout = {
     "toyota innova crysta|diesel": "/images/cars/slideshow/toyota-innova-cutout.png",
     "maruti suzuki dzire|petrol": "/images/cars/slideshow/maruti-dzire-cutout.png",
@@ -390,11 +351,10 @@ export default function LandingPage() {
           const nextCatalog = result.cars.map((car) => {
             const preview = vehicles.find((item) => item.id === car.id);
             const seats = Number.parseInt(car.capacity, 10) || 4;
-            const name = car.name.toLowerCase();
             const category = getVehicleCategory(car.name);
-            const studio = studioFrames.get(`${name}|${(car.fuel_type ?? "").toLowerCase()}`);
             const city = car.city || "Kerala";
-            return { id: car.id, name: car.name, category, location: city, seats, price: Number.parseInt(car.rent, 10) || 0, image: car.image ?? preview?.image ?? "", studioImage: studio?.image, studioPosition: studio?.position, studioHue: cityPaintHues[city.trim().toLowerCase()] ?? 0, fuelType: car.fuel_type, modelYear: car.model_year, imageCredit: car.image_credit, imageLicense: car.image_license, imageSourceUrl: car.image_source_url, imageAttributionUrl: car.image_attribution_url, imageIsIllustrative: studio ? true : car.image_is_illustrative, showcaseImage: preview?.showcaseImage, accent: preview?.accent ?? "#e4e6e3", tag: car.is_demo ? "Sample listing" : seats >= 7 ? `${seats} seats` : undefined };
+            const studio = getFleetStudioVisual(car.name, car.fuel_type, city);
+            return { id: car.id, name: car.name, category, location: city, seats, price: Number.parseInt(car.rent, 10) || 0, image: car.image ?? preview?.image ?? "", studioImage: studio?.image, studioPosition: studio?.position, studioHue: studio?.hue, fuelType: car.fuel_type, modelYear: car.model_year, imageCredit: car.image_credit, imageLicense: car.image_license, imageSourceUrl: car.image_source_url, imageAttributionUrl: car.image_attribution_url, imageIsIllustrative: studio ? true : car.image_is_illustrative, showcaseImage: preview?.showcaseImage, accent: preview?.accent ?? "#e4e6e3", tag: car.is_demo ? "Sample listing" : seats >= 7 ? `${seats} seats` : undefined };
           });
           setCatalog((currentCatalog) => {
             const currentIds = currentCatalog.map((car) => car.id).sort((a, b) => a - b).join(",");

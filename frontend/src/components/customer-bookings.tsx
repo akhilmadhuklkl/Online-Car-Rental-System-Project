@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 
 type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null };
 type BookingStatus = "upcoming" | "in_progress" | "return_due" | "completed" | "cancelled" | "dates_unavailable";
@@ -80,6 +81,15 @@ function displayDate(value?: string | null) {
 
 function durationLabel(days: string | number) {
   return `${days} day${Number(days) === 1 ? "" : "s"}`;
+}
+
+function shuffleCars(cars: AvailableCar[]) {
+  const shuffled = [...cars];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+  }
+  return shuffled;
 }
 
 function dateRangeLabel(pickup?: string | null, returned?: string | null) {
@@ -173,6 +183,12 @@ export default function CustomerBookings() {
   const [cars, setCars] = useState<AvailableCar[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [carSearch, setCarSearch] = useState("");
+  const [fuelFilter, setFuelFilter] = useState("all");
+  const [cityFilter, setCityFilter] = useState("all");
+  const [seatFilter, setSeatFilter] = useState("all");
+  const [priceFilter, setPriceFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState("featured");
+  const [carPage, setCarPage] = useState(1);
   const [selectedId, setSelectedId] = useState("");
   const [pickupDate, setPickupDate] = useState("");
   const [returnDate, setReturnDate] = useState("");
@@ -204,7 +220,16 @@ export default function CustomerBookings() {
     const [bookingData, carData] = await Promise.all([bookingResponse.json(), carResponse.json()]);
     if (!bookingResponse.ok || !carResponse.ok) throw new Error("We could not load your account right now.");
     setBookings(bookingData.bookings);
-    setCars(carData.cars);
+    setCars((currentCars) => {
+      const nextCars = carData.cars as AvailableCar[];
+      const currentIds = currentCars.map((car) => car.id).sort((left, right) => left - right).join(",");
+      const nextIds = nextCars.map((car) => car.id).sort((left, right) => left - right).join(",");
+      if (currentCars.length && currentIds === nextIds) {
+        const latestCars = new Map(nextCars.map((car) => [car.id, car]));
+        return currentCars.map((car) => latestCars.get(car.id) ?? car);
+      }
+      return shuffleCars(nextCars);
+    });
     const preferred = new URLSearchParams(window.location.search).get("car");
     if (preferred && carData.cars.some((car: AvailableCar) => String(car.id) === preferred)) setSelectedId(preferred);
   }, [router]);
@@ -225,9 +250,27 @@ export default function CustomerBookings() {
 
   const selectedCar = cars.find((car) => String(car.id) === selectedId);
   const normalizedCarSearch = carSearch.trim().toLowerCase();
-  const filteredCars = normalizedCarSearch
-    ? cars.filter((car) => `${car.name} ${car.city} ${car.fuel_type ?? ""} ${car.model_year ?? ""}`.toLowerCase().includes(normalizedCarSearch))
-    : cars;
+  const cityOptions = [...new Set(cars.map((car) => car.city).filter(Boolean))].sort((left, right) => left.localeCompare(right));
+  const filteredCars = cars.filter((car) => {
+    const searchMatch = !normalizedCarSearch || `${car.name} ${car.city} ${car.fuel_type ?? ""} ${car.model_year ?? ""} ${car.capacity}`.toLowerCase().includes(normalizedCarSearch);
+    const fuelMatch = fuelFilter === "all" || (car.fuel_type ?? "").toLowerCase() === fuelFilter;
+    const cityMatch = cityFilter === "all" || car.city === cityFilter;
+    const seats = Number.parseInt(car.capacity, 10) || 0;
+    const seatMatch = seatFilter === "all" || (seatFilter === "7+" ? seats >= 7 : seats === Number(seatFilter));
+    const dailyRate = Number(car.rent) || 0;
+    const priceMatch = priceFilter === "all" || (priceFilter === "under-2500" ? dailyRate < 2500 : priceFilter === "2500-4500" ? dailyRate >= 2500 && dailyRate <= 4500 : dailyRate > 4500);
+    return searchMatch && fuelMatch && cityMatch && seatMatch && priceMatch;
+  }).sort((left, right) => {
+    if (sortOrder === "price-low") return Number(left.rent) - Number(right.rent) || left.name.localeCompare(right.name);
+    if (sortOrder === "price-high") return Number(right.rent) - Number(left.rent) || left.name.localeCompare(right.name);
+    if (sortOrder === "name") return left.name.localeCompare(right.name) || left.city.localeCompare(right.city);
+    return 0;
+  });
+  const carsPerPage = 9;
+  const totalCarPages = Math.max(1, Math.ceil(filteredCars.length / carsPerPage));
+  const visibleCars = filteredCars.slice((carPage - 1) * carsPerPage, carPage * carsPerPage);
+  const firstVisibleCar = filteredCars.length ? (carPage - 1) * carsPerPage + 1 : 0;
+  const lastVisibleCar = Math.min(carPage * carsPerPage, filteredCars.length);
   const days = rentalDaysBetween(pickupDate, returnDate);
   const estimatedTotal = selectedCar && days > 0 ? (Number(selectedCar.rent) || 0) * days : 0;
   const minimumReturnDate = pickupDate ? shiftDate(pickupDate, 1) : shiftDate(today, 1);
@@ -336,11 +379,26 @@ export default function CustomerBookings() {
         {portfolioReadOnly ? <p className="dealer-banner" role="status">Portfolio preview: explore the car, estimate, and sample terms. The final booking action is disabled.</p> : null}
         {cars.length ? <form className="customer-booking-form" onSubmit={book}>
           {!reviewing ? <>
-            <label>Choose a car<input type="search" value={carSearch} onChange={(event) => { setCarSearch(event.target.value); setSelectedId(""); setReviewing(false); }} placeholder="Search by car, city, fuel, or year" aria-label="Search available cars" aria-describedby="customer-car-results" /><select value={selectedId} onChange={(event) => { setSelectedId(event.target.value); setReviewing(false); }} required disabled={!filteredCars.length}><option value="">{filteredCars.length ? "Select from available cars" : "No cars match your search"}</option>{filteredCars.map((car) => <option value={car.id} key={car.id}>{car.name} · {car.city} · {rupees(car.rent)}/day</option>)}</select><span className="customer-car-results" id="customer-car-results" role="status">{filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"} available{normalizedCarSearch ? " for this search" : ""}. Search by model, city, fuel type, or year.</span></label>
-            <label>Pick-up date<input type="date" value={pickupDate} min={today} onChange={(event) => { const value = event.target.value; setPickupDate(value); if (!returnDate || returnDate <= value) setReturnDate(value ? shiftDate(value, 1) : ""); setReviewing(false); }} required /></label>
-            <label>Return date<input type="date" value={returnDate} min={minimumReturnDate} max={pickupDate ? shiftDate(pickupDate, 365) : undefined} onChange={(event) => { setReturnDate(event.target.value); setReviewing(false); }} required /></label>
-            <div className="customer-estimate"><span>{days > 0 ? `Estimated · ${days} day${days === 1 ? "" : "s"}` : "Estimated rental total"}</span><strong>{rupees(estimatedTotal)}</strong></div>
-            <button className="button button-dark" type="submit" disabled={submitting || !selectedId || days < 1 || days > 365}>{submitting ? "Checking dates…" : "Review booking"} <span aria-hidden="true">→</span></button>
+            <div className="customer-fleet-browser">
+              <div className="customer-fleet-browser-heading"><div><span className="customer-fleet-overline">FIND YOUR DRIVE</span><h3>Choose from the fleet</h3><p>Search, narrow your options, then select a car to continue.</p></div><span className="customer-fleet-total">{filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span></div>
+              <div className="customer-fleet-controls">
+                <label className="customer-fleet-search">Search the fleet<input type="search" value={carSearch} onChange={(event) => { setCarSearch(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }} placeholder="Model, city, fuel, year, seats…" aria-label="Search available cars" /></label>
+                <label>Fuel<select value={fuelFilter} onChange={(event) => { setFuelFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">All fuel types</option>{[...new Set(cars.map((car) => car.fuel_type?.toLowerCase()).filter((fuel): fuel is string => Boolean(fuel)))].sort().map((fuel) => <option key={fuel} value={fuel}>{fuel.toUpperCase()}</option>)}</select></label>
+                <label>City<select value={cityFilter} onChange={(event) => { setCityFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">All cities</option>{cityOptions.map((city) => <option key={city} value={city}>{city}</option>)}</select></label>
+                <label>Seats<select value={seatFilter} onChange={(event) => { setSeatFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">Any size</option><option value="5">5 seats</option><option value="7+">7+ seats</option></select></label>
+                <label>Daily rate<select value={priceFilter} onChange={(event) => { setPriceFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">Any price</option><option value="under-2500">Under ₹2,500</option><option value="2500-4500">₹2,500–₹4,500</option><option value="over-4500">Above ₹4,500</option></select></label>
+                <label>Sort by<select value={sortOrder} onChange={(event) => { setSortOrder(event.target.value); setCarPage(1); }}><option value="featured">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
+              </div>
+              <div className="customer-fleet-results-bar" id="customer-car-results" role="status"><span>Showing {firstVisibleCar}–{lastVisibleCar} of {filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span>{selectedCar ? <span className="customer-selected-label">Selected · {selectedCar.name}</span> : <span>Choose a car to see your rental estimate</span>}</div>
+              {visibleCars.length ? <div className="customer-car-grid">{visibleCars.map((car, index) => { const isSelected = String(car.id) === selectedId; const studio = getFleetStudioVisual(car.name, car.fuel_type, car.city); const seatCount = Number.parseInt(car.capacity, 10); return <article className={`customer-car-card ${isSelected ? "is-selected" : ""}`} key={car.id}><div className={`customer-car-card-image ${studio ? "has-studio-render" : ""}`}>{studio ? <div className="customer-car-card-studio" role="img" aria-label={`${car.name}, illustrative studio render`} style={{ backgroundImage: `url("${studio.image}")`, backgroundPosition: studio.position, filter: studio.hue ? `hue-rotate(${studio.hue}deg) saturate(1.15)` : undefined }} /> : car.image ? <Image src={car.image} alt={`${car.name} rental car`} fill sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" unoptimized={car.image.startsWith("http")} /> : <span aria-hidden="true">ROVE / FLEET</span>}<span className="customer-car-card-image-index">{String((carPage - 1) * carsPerPage + index + 1).padStart(3, "0")}</span></div><div className="customer-car-card-content"><div className="customer-car-card-title"><div><h4>{car.name}</h4><p>{car.city}{car.model_year ? ` · ${car.model_year}` : ""}</p></div><span className="customer-car-card-price"><strong>{rupees(car.rent)}</strong><small>per day</small></span></div><div className="customer-car-card-specs"><span>{car.fuel_type || "Fuel details on request"}</span><span>{seatCount ? `${seatCount} seats` : car.capacity}</span></div><button className="customer-car-select" type="button" aria-pressed={isSelected} onClick={() => { setSelectedId(isSelected ? "" : String(car.id)); setReviewing(false); }}>{isSelected ? "Selected for your drive" : "Choose this car"}<span aria-hidden="true">{isSelected ? "✓" : "→"}</span></button></div></article>; })}</div> : <div className="customer-car-empty"><span aria-hidden="true">⌕</span><strong>No cars match these filters.</strong><p>Try a different city, fuel type, or daily budget.</p><button type="button" onClick={() => { setCarSearch(""); setFuelFilter("all"); setCityFilter("all"); setSeatFilter("all"); setPriceFilter("all"); setSortOrder("featured"); setSelectedId(""); setCarPage(1); }}>Clear all filters</button></div>}
+              {filteredCars.length > carsPerPage ? <nav className="customer-car-pagination" aria-label="Fleet pages"><button type="button" disabled={carPage === 1} onClick={() => setCarPage((page) => Math.max(1, page - 1))}>← Previous</button><span>Page <strong>{carPage}</strong> of {totalCarPages}</span><button type="button" disabled={carPage === totalCarPages} onClick={() => setCarPage((page) => Math.min(totalCarPages, page + 1))}>Next →</button></nav> : null}
+            </div>
+            <div className="customer-booking-dates">
+              <label>Pick-up date<input type="date" value={pickupDate} min={today} onChange={(event) => { const value = event.target.value; setPickupDate(value); if (!returnDate || returnDate <= value) setReturnDate(value ? shiftDate(value, 1) : ""); setReviewing(false); }} required /></label>
+              <label>Return date<input type="date" value={returnDate} min={minimumReturnDate} max={pickupDate ? shiftDate(pickupDate, 365) : undefined} onChange={(event) => { setReturnDate(event.target.value); setReviewing(false); }} required /></label>
+              <div className="customer-estimate"><span>{days > 0 ? `Estimated · ${days} day${days === 1 ? "" : "s"}` : "Estimated rental total"}</span><strong>{rupees(estimatedTotal)}</strong></div>
+              <button className="button button-dark" type="submit" disabled={submitting || !selectedId || days < 1 || days > 365}>{submitting ? "Checking dates…" : "Review booking"} <span aria-hidden="true">→</span></button>
+            </div>
           </> : <div className="customer-booking-review">
             <div className="customer-review-heading"><div><p className="dealer-kicker">HUMAN REVIEW</p><h3>Check your rental details</h3></div><strong>{rupees(estimatedTotal)}</strong></div>
             {selectedCar ? <dl className="customer-review-summary"><div><dt>Car</dt><dd>{selectedCar.name}</dd></div><div><dt>Pickup city</dt><dd>{selectedCar.city}</dd></div><div><dt>Seats</dt><dd>{selectedCar.capacity}</dd></div><div><dt>Pick-up date</dt><dd>{displayDate(pickupDate)}</dd></div><div><dt>Return date</dt><dd>{displayDate(returnDate)}</dd></div><div><dt>Duration</dt><dd>{days} day{days === 1 ? "" : "s"}</dd></div><div><dt>Daily rate</dt><dd>{rupees(selectedCar.rent)} / day</dd></div><div><dt>Estimated rental total</dt><dd>{rupees(estimatedTotal)}</dd></div></dl> : null}

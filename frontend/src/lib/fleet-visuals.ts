@@ -22,11 +22,11 @@ const cityPaintHues: Record<string, number> = {
   kozhikode: 125,
   bengaluru: 200,
   chennai: 245,
-  hyderabad: 300,
+  hyderabad: 185,
   mumbai: 35,
   pune: 150,
   delhi: 215,
-  jaipur: 325,
+  jaipur: 15,
 };
 
 export function getFleetStudioVisual(name: string, fuelType?: string, city?: string) {

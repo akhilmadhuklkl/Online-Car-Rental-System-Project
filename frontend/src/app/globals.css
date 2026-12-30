@@ -1715,14 +1715,12 @@ svg {
 .vehicle-detail-hero { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(300px, .82fr); min-height: 278px; border-bottom: 1px solid #303830; }
 .vehicle-detail-image { position: relative; min-width: 0; min-height: 278px; overflow: hidden; container-type: size; background: radial-gradient(ellipse at 54% 43%, #343a3b 0%, #202526 48%, #111516 100%); }
 .vehicle-detail-image::after { position: absolute; inset: 45% 0 0; background: linear-gradient(0deg, #070908b8, transparent); content: ""; pointer-events: none; }
-.vehicle-detail-image .vehicle-image { padding: 0; }
-.vehicle-detail-image-backdrop { position: absolute; z-index: 0; inset: -16px; background-position: center; background-size: cover; filter: blur(16px) brightness(.42) saturate(.78); opacity: .78; transform: scale(1.04); }
-.vehicle-detail-image-backdrop.is-studio { background-size: 300% 300%; }
+.vehicle-detail-image .vehicle-image { padding: 0; object-fit: cover; }
 .vehicle-detail-image .vehicle-detail-image-foreground { z-index: 1; }
-.vehicle-detail-image .vehicle-image-studio.vehicle-detail-image-foreground { inset: auto; top: 50%; left: 50%; width: min(100cqw, 150cqh); height: min(100cqh, 66.6667cqw); max-width: none; transform: translate(-50%, -50%); }
+.vehicle-detail-image .vehicle-image-studio.vehicle-detail-image-foreground { inset: auto; top: 50%; left: 50%; width: 100cqw; height: 66.6667cqw; max-width: none; transform: translate(-50%, -50%); }
 .vehicle-detail-image-caption { position: absolute; z-index: 2; bottom: 19px; left: 21px; color: #d7ded4; font-size: 9px; font-weight: 700; letter-spacing: .16em; }
-.vehicle-brand-badge { position: absolute; z-index: 3; right: 19px; bottom: 15px; display: grid; min-width: 72px; min-height: 42px; place-items: center; padding: 7px 11px; border: 1px solid #dce8ca; border-radius: 7px; background: #f4f4ef; color: #172016; box-shadow: 0 5px 24px #0008; }
-.vehicle-brand-logo { display: block; width: auto; max-width: 78px; height: auto; max-height: 26px; object-fit: contain; }
+.vehicle-brand-badge { position: absolute; z-index: 3; right: 19px; bottom: 15px; display: grid; min-width: 72px; min-height: 42px; place-items: center; padding: 7px 11px; border: 0; border-radius: 0; background: transparent; color: #fff; box-shadow: none; }
+.vehicle-brand-logo { display: block; width: auto; max-width: 92px; height: auto; max-height: 30px; object-fit: contain; filter: brightness(0) invert(1); }
 .vehicle-detail-summary { display: flex; min-width: 0; flex-direction: column; justify-content: center; padding: 25px 30px 22px; }
 .vehicle-detail-summary > .eyebrow { margin: 0 0 12px; color: #aab4a6; }
 .vehicle-detail-category { margin: 0 0 9px; color: #b8ff36; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }

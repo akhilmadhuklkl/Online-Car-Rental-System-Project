@@ -96,6 +96,54 @@ class AssistantApiTests(TestCase):
 
     @patch("home.assistant.urlopen")
     @patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-key", "GEMINI_MODEL": "gemini-3.1-flash-lite"})
+    def test_assistant_preserves_follow_up_turns_in_order(self, mock_urlopen):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "candidates": [{"content": {"parts": [{"text": "The sample rate is ₹2,400 per day."}]}}]
+                }).encode("utf-8")
+
+        mock_urlopen.return_value = FakeResponse()
+        response = self.client.post(
+            reverse("api_assistant_chat"),
+            data=json.dumps({
+                "message": "What is its sample daily price?",
+                "history": [
+                    {"role": "user", "text": "Tell me about the Public demo EV in Pune."},
+                    {"role": "assistant", "text": "The Public demo EV is available in Pune."},
+                ],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual([turn["role"] for turn in payload["contents"][:2]], ["user", "model"])
+        self.assertIn("Public demo EV in Pune", payload["contents"][0]["parts"][0]["text"])
+        self.assertIn("What is its sample daily price?", payload["contents"][-1]["parts"][0]["text"])
+
+    @patch("home.assistant.urlopen")
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-key", "GEMINI_MODEL": "gemini-3.1-flash-lite"})
+    def test_assistant_hides_provider_failure_details_from_visitors(self, mock_urlopen):
+        from urllib.error import URLError
+
+        mock_urlopen.side_effect = URLError("sensitive upstream diagnostic")
+        response = self.client.post(
+            reverse("api_assistant_chat"),
+            data=json.dumps({"message": "How do I book?"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("try again in a moment", response.json()["error"])
+        self.assertNotIn("sensitive upstream diagnostic", response.json()["error"])
+
+    @patch("home.assistant.urlopen")
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-key", "GEMINI_MODEL": "gemini-3.1-flash-lite"})
     def test_assistant_receives_booking_guidance_for_the_current_application_mode(self, mock_urlopen):
         class FakeResponse:
             def __enter__(self):

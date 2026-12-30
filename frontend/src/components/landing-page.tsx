@@ -286,13 +286,36 @@ function CarShowcase() {
   );
 }
 
-type PublicRentalHistory = { pickup_date: string; return_date: string; renter_label: string } | null;
+type PublicRentalHistory = { pickup_date: string; return_date: string; pickup_base: string; status: string }[];
+
+function getVehicleBrand(name: string) {
+  const normalized = name.trim().toLowerCase();
+  if (normalized.startsWith("maruti suzuki")) return { name: "Maruti Suzuki", logo: "/images/car-brands/maruti-suzuki.svg" };
+  if (normalized.startsWith("mahindra")) return { name: "Mahindra", logo: "/images/car-brands/mahindra.png" };
+  if (normalized.startsWith("hyundai")) return { name: "Hyundai", logo: "/images/car-brands/hyundai.svg" };
+  if (normalized.startsWith("toyota")) return { name: "Toyota", logo: "/images/car-brands/toyota.svg" };
+  if (normalized.startsWith("honda")) return { name: "Honda", logo: "/images/car-brands/honda.svg" };
+  if (normalized.startsWith("tata")) return { name: "Tata Motors", logo: "/images/car-brands/tata.svg" };
+  return null;
+}
+
+function getVehicleDescription(vehicle: Vehicle) {
+  const categoryCopy: Record<VehicleCategory, string> = {
+    SUV: "An adaptable SUV for everyday drives and longer open-road plans.",
+    Sedan: "A composed sedan for city commutes and easy weekend journeys.",
+    Compact: "A compact choice for city errands and simple everyday drives.",
+    Premium: "A premium-class option for trips that call for a little more presence.",
+  };
+  const power = vehicle.fuelType ? `${vehicle.fuelType} power` : "a listed powertrain";
+  return `${categoryCopy[vehicle.category]} This listing has ${vehicle.seats} seats, ${power}, and a pick-up base in ${vehicle.location}.`;
+}
 
 function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDate, returnDate, onClose }: { vehicle: Vehicle; isBooked: boolean; availabilityChecked: boolean; pickupDate: string; returnDate: string; onClose: () => void }) {
   const dialogRef = useRef<HTMLElement>(null);
-  const [history, setHistory] = useState<PublicRentalHistory>();
+  const [history, setHistory] = useState<PublicRentalHistory>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
+  const brand = getVehicleBrand(vehicle.name);
   const requestedDays = rentalDaysBetween(pickupDate, returnDate);
   const validDates = requestedDays > 0 && requestedDays <= 365;
   const bookingQuery = new URLSearchParams({ car: String(vehicle.id) });
@@ -307,7 +330,7 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
       .then(async (response) => {
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error("Rental history unavailable");
-        if (!controller.signal.aborted) setHistory(result.last_rental ?? null);
+        if (!controller.signal.aborted) setHistory(Array.isArray(result.rentals) ? result.rentals : []);
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
@@ -357,6 +380,7 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
           <div className={`vehicle-detail-image ${vehicle.studioImage ? "vehicle-visual-studio" : ""}`}>
             {vehicle.studioImage ? <div className="vehicle-image vehicle-image-studio" role="img" aria-label={`${vehicle.name}, illustrative studio render`} style={{ backgroundImage: `url("${vehicle.studioImage}")`, backgroundPosition: vehicle.studioPosition }} /> : <Image src={vehicle.image} alt={`${vehicle.name} rental car`} fill unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 760px) 94vw, 52vw" className="vehicle-image" />}
             <span className="vehicle-detail-image-caption">ROVE / FLEET SPOTLIGHT</span>
+            {brand ? <span className="vehicle-brand-badge" aria-label={`${brand.name} official logo`}><Image src={brand.logo} alt={`${brand.name} logo`} width={150} height={48} unoptimized className="vehicle-brand-logo" /></span> : null}
           </div>
           <div className="vehicle-detail-summary">
             <p className="eyebrow"><span className="eyebrow-line" /> YOUR NEXT DRIVE</p>
@@ -382,14 +406,20 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
             </div>
           </section>
           <section className="vehicle-detail-history" aria-labelledby="vehicle-history-heading">
-            <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">A LITTLE HISTORY</p><h3 id="vehicle-history-heading">The last trip.</h3></div><span>RENTER PRIVACY FIRST</span></div>
-            {historyLoading ? <p className="vehicle-detail-history-empty" role="status">Checking the car’s recent rental timeline…</p> : historyUnavailable ? <p className="vehicle-detail-history-empty">The recent rental timeline is temporarily unavailable. Customer details remain private.</p> : history ? <>
-              <p className="vehicle-detail-renter">{history.renter_label}</p>
-              <ol className="vehicle-detail-timeline">
-                <li><span className="vehicle-detail-timeline-dot" /><div><strong>Picked up</strong><time dateTime={history.pickup_date}>{formatTripDate(history.pickup_date)}</time></div></li>
-                <li><span className="vehicle-detail-timeline-dot" /><div><strong>Returned</strong><time dateTime={history.return_date}>{formatTripDate(history.return_date)}</time></div></li>
-              </ol>
-            </> : <p className="vehicle-detail-history-empty">No completed rental is recorded yet. This car may be ready for its first Rove trip.</p>}
+            <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">A CLOSER LOOK</p><h3 id="vehicle-history-heading">Meet the {vehicle.name}.</h3></div><span>ROVE / {vehicle.category.toUpperCase()}</span></div>
+            <p className="vehicle-detail-description">{getVehicleDescription(vehicle)}</p>
+            <p className="vehicle-detail-privacy-note">Rental records omit customer names. Only the car’s listed pick-up base is shown.</p>
+          </section>
+          <section className="vehicle-detail-rentals" aria-labelledby="vehicle-rentals-heading">
+            <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">RECENT RENTALS</p><h3 id="vehicle-rentals-heading">Its recent road history.</h3></div><span>RENTER NAMES HIDDEN</span></div>
+            <div className="vehicle-rental-table-wrap">
+              <table className="vehicle-rental-table">
+                <thead><tr><th scope="col">Pick-up base</th><th scope="col">Rental timeline</th><th scope="col">Status</th></tr></thead>
+                <tbody>
+                  {historyLoading ? <tr><td className="vehicle-rental-table-empty" colSpan={3}>Checking recent rentals…</td></tr> : historyUnavailable ? <tr><td className="vehicle-rental-table-empty" colSpan={3}>Recent rental history is temporarily unavailable.</td></tr> : history.length ? history.map((rental, index) => <tr key={`${rental.pickup_date}-${rental.return_date}-${index}`}><td>{rental.pickup_base || vehicle.location}</td><td><time dateTime={rental.pickup_date}>{formatTripDate(rental.pickup_date)}</time><span aria-hidden="true"> → </span><time dateTime={rental.return_date}>{formatTripDate(rental.return_date)}</time></td><td><span className="vehicle-rental-status">{rental.status}</span></td></tr>) : <tr><td className="vehicle-rental-table-empty" colSpan={3}>No completed rentals have been recorded for this car yet.</td></tr>}
+                </tbody>
+              </table>
+            </div>
           </section>
           <div className="vehicle-detail-footer">
             <p>Transparent daily pricing. Your final dates and rental total are reviewed before confirmation.</p>

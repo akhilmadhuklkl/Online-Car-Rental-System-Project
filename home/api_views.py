@@ -254,25 +254,24 @@ def public_cars(request):
 
 @require_GET
 def public_car_history(request, car_id):
-    """Return a privacy-safe summary of the most recent completed rental."""
+    """Return the latest completed rental rows without any renter identity."""
     car = Car.objects.filter(pk=car_id, is_available=True).first()
     if car is None:
         return JsonResponse({"error": "Car not found."}, status=404)
-    order = Order.objects.filter(
+    orders = Order.objects.filter(
         car_id=car.pk,
         is_complete=True,
         is_cancelled=False,
         pickup_date__isnull=False,
         return_date__isnull=False,
-    ).order_by("-return_date", "-pk").first()
-    last_rental = None
-    if order is not None:
-        last_rental = {
-            "pickup_date": order.pickup_date.isoformat(),
-            "return_date": order.return_date.isoformat(),
-            "renter_label": "Previous customer · identity protected",
-        }
-    return JsonResponse({"last_rental": last_rental})
+    ).order_by("-return_date", "-pk")[:5]
+    rentals = [{
+        "pickup_date": order.pickup_date.isoformat(),
+        "return_date": order.return_date.isoformat(),
+        "pickup_base": car.location.city if car.location else "",
+        "status": "Completed",
+    } for order in orders]
+    return JsonResponse({"rentals": rentals})
 
 
 @require_POST

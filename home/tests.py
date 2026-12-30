@@ -408,14 +408,26 @@ class PublicFleetApiTests(TestCase):
             return_date=returned,
             is_complete=True,
         )
+        Order.objects.create(
+            user=customer,
+            car_dealer=dealer,
+            car=car,
+            rent="1800",
+            days="1",
+            pickup_date=returned + timedelta(days=1),
+            return_date=returned + timedelta(days=2),
+            is_cancelled=True,
+        )
 
         response = self.client.get(reverse("api_public_car_history", args=[car.pk]))
 
         self.assertEqual(response.status_code, 200)
-        rental = response.json()["last_rental"]
+        self.assertEqual(len(response.json()["rentals"]), 1)
+        rental = response.json()["rentals"][0]
         self.assertEqual(rental["pickup_date"], pickup.isoformat())
         self.assertEqual(rental["return_date"], returned.isoformat())
-        self.assertEqual(rental["renter_label"], "Previous customer · identity protected")
+        self.assertEqual(rental["pickup_base"], "Kochi")
+        self.assertEqual(rental["status"], "Completed")
         self.assertNotIn("Private", response.content.decode())
         self.assertNotIn("email", rental)
 
@@ -428,7 +440,7 @@ class PublicFleetApiTests(TestCase):
         response = self.client.get(reverse("api_public_car_history", args=[car.pk]))
 
         self.assertEqual(response.status_code, 200)
-        self.assertIsNone(response.json()["last_rental"])
+        self.assertEqual(response.json()["rentals"], [])
 
 
 class CustomerAccessApiTests(TestCase):

@@ -291,12 +291,12 @@ type PublicCarReview = { id: number; display_name: string; rating: number; comme
 
 function getVehicleBrand(name: string) {
   const normalized = name.trim().toLowerCase();
-  if (normalized.startsWith("maruti suzuki")) return "MARUTI";
-  if (normalized.startsWith("mahindra")) return "MAHINDRA";
-  if (normalized.startsWith("hyundai")) return "HYUNDAI";
-  if (normalized.startsWith("toyota")) return "TOYOTA";
-  if (normalized.startsWith("honda")) return "HONDA";
-  if (normalized.startsWith("tata")) return "TATA";
+  if (normalized.startsWith("maruti suzuki")) return { name: "MARUTI", logo: "/images/car-brands/maruti-suzuki.svg" };
+  if (normalized.startsWith("mahindra")) return { name: "MAHINDRA", logo: "/images/car-brands/mahindra.png" };
+  if (normalized.startsWith("hyundai")) return { name: "HYUNDAI", logo: "/images/car-brands/hyundai.svg" };
+  if (normalized.startsWith("toyota")) return { name: "TOYOTA", logo: "/images/car-brands/toyota.svg" };
+  if (normalized.startsWith("honda")) return { name: "HONDA", logo: "/images/car-brands/honda.svg" };
+  if (normalized.startsWith("tata")) return { name: "TATA", logo: "/images/car-brands/tata.svg" };
   return null;
 }
 
@@ -409,9 +409,10 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
         <button className="vehicle-detail-close" type="button" aria-label="Close car details" onClick={onClose}>×</button>
         <div className="vehicle-detail-hero">
           <div className={`vehicle-detail-image ${vehicle.studioImage ? "vehicle-visual-studio" : ""}`}>
-            {vehicle.studioImage ? <div className="vehicle-image vehicle-image-studio" role="img" aria-label={`${vehicle.name}, illustrative studio render`} style={{ backgroundImage: `url("${vehicle.studioImage}")`, backgroundPosition: vehicle.studioPosition }} /> : <Image src={vehicle.image} alt={`${vehicle.name} rental car`} fill unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 760px) 94vw, 52vw" className="vehicle-image" />}
+            <div className={`vehicle-detail-image-backdrop ${vehicle.studioImage ? "is-studio" : ""}`} aria-hidden="true" style={{ backgroundImage: `url("${vehicle.studioImage ?? vehicle.image}")`, backgroundPosition: vehicle.studioPosition ?? "center" }} />
+            {vehicle.studioImage ? <div className="vehicle-image vehicle-image-studio vehicle-detail-image-foreground" role="img" aria-label={`${vehicle.name}, illustrative studio render`} style={{ backgroundImage: `url("${vehicle.studioImage}")`, backgroundPosition: vehicle.studioPosition }} /> : <Image src={vehicle.image} alt={`${vehicle.name} rental car`} fill unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 760px) 94vw, 52vw" className="vehicle-image vehicle-detail-image-foreground" />}
             <span className="vehicle-detail-image-caption">ROVE / FLEET SPOTLIGHT</span>
-            {brand ? <span className="vehicle-brand-badge" aria-label={`${brand} vehicle brand mark`}>{brand}</span> : null}
+            {brand ? <span className="vehicle-brand-badge" aria-label={`${brand.name} vehicle brand logo`}><Image src={brand.logo} alt="" width={78} height={30} className="vehicle-brand-logo" /></span> : null}
           </div>
           <div className="vehicle-detail-summary">
             <p className="eyebrow"><span className="eyebrow-line" /> YOUR NEXT DRIVE</p>

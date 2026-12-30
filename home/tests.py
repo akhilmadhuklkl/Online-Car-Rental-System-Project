@@ -83,6 +83,40 @@ class AssistantApiTests(TestCase):
 
     @patch("home.assistant.urlopen")
     @patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-key", "GEMINI_MODEL": "gemini-3.1-flash-lite"})
+    def test_assistant_receives_booking_guidance_for_the_current_application_mode(self, mock_urlopen):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "candidates": [{"content": {"parts": [{"text": "You can review the sample estimate."}]}}]
+                }).encode("utf-8")
+
+        mock_urlopen.return_value = FakeResponse()
+        for portfolio_demo, final_booking_enabled in ((True, False), (False, True)):
+            with self.settings(PORTFOLIO_DEMO=portfolio_demo):
+                response = self.client.post(
+                    reverse("api_assistant_chat"),
+                    data=json.dumps({"message": "How do I book a car?"}),
+                    content_type="application/json",
+                )
+            self.assertEqual(response.status_code, 200)
+            payload = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
+            context_text = payload["contents"][-1]["parts"][0]["text"].split(
+                "Current public fleet context (JSON):\n", 1
+            )[1]
+            application_guidance = json.loads(context_text)["application_guidance"]
+            self.assertEqual(application_guidance["portfolio_demo_mode"], portfolio_demo)
+            self.assertEqual(application_guidance["final_booking_action_enabled"], final_booking_enabled)
+            self.assertTrue(application_guidance["customer_sign_in_required_for_booking"])
+            self.assertEqual(application_guidance["booking_page_path"], "/customer/bookings")
+
+    @patch("home.assistant.urlopen")
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-key", "GEMINI_MODEL": "gemini-3.1-flash-lite"})
     def test_assistant_keeps_injection_attempts_in_untrusted_user_content_and_supplies_public_fleet_context(self, mock_urlopen):
         class FakeResponse:
             def __enter__(self):

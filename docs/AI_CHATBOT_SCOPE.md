@@ -16,6 +16,7 @@ Help visitors understand the Rove car rental demo, explore the listed vehicles, 
 - Vehicle details and sample daily prices returned by the public fleet API.
 - How the search, sign-up, sign-in, booking, and customer booking pages work.
 - What information a customer needs to enter to continue through the existing booking flow.
+- Whether the final booking action is enabled in the current application mode. In portfolio demo mode, customers can review the sample estimate while the final booking action remains disabled.
 - Follow-up questions that refer to information already exchanged in the current chat.
 
 ## Sources the assistant may use
@@ -24,6 +25,7 @@ Help visitors understand the Rove car rental demo, explore the listed vehicles, 
 - Vehicle-category labels from the checked-in portfolio demo catalog. Hatchbacks map to Compact, MPVs map to Premium, and sedan and SUV labels stay explicit.
 - Calculated summary counts for the available fleet by fuel type, city, and vehicle category.
 - Public application guidance maintained with the chatbot implementation.
+- Current booking-mode guidance from Django settings, including the fleet, sign-in, and booking page paths and whether the final booking action is enabled.
 - The current conversation, for resolving follow-up questions.
 
 The assistant receives the full fleet summary and up to 12 relevant vehicle records. It should use summary counts for broad inventory questions and the matching records for specific cars. It should not invent a car, price, location, category, or availability detail. When more cars match than are included in the context, it should avoid implying that the returned examples are exhaustive. If the supplied data does not answer a question, it should say what is missing.

@@ -57,7 +57,7 @@ When a user wants to book, the assistant should direct them to the existing car 
 - Do not send passwords, authentication cookies, or unnecessary personal information to the model.
 - Block common email addresses and Indian phone numbers in both the chat interface and API before a model request is made.
 - Keep chat history in the current browser session only for the initial implementation. Do not persist transcripts in the database.
-- Limit request size and request frequency, and avoid logging full user messages by default.
+- Limit request size and enforce a server-cache request limit per hashed client address, so creating a new browser session does not reset the allowance. Multi-process deployments should use a shared cache backend. Avoid logging full user messages by default.
 - Show that fleet listings and prices are portfolio demo data where appropriate.
 
 ## Completion criteria

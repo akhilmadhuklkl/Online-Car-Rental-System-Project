@@ -1,6 +1,7 @@
 import json
-import time
 import logging
+import hashlib
+import hmac
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from functools import wraps
@@ -9,6 +10,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.conf import settings
+from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import transaction
 from django.http import JsonResponse
@@ -24,6 +26,28 @@ from .models import BookingRescheduleRequest, Car, CarDealer, Customer, Location
 from .assistant import MAX_MESSAGE_CHARS, contains_contact_details, generate_reply
 
 logger = logging.getLogger(__name__)
+ASSISTANT_REQUEST_LIMIT = 12
+ASSISTANT_REQUEST_WINDOW_SECONDS = 60
+
+
+def _assistant_rate_limit_key(request):
+    client_address = request.META.get("REMOTE_ADDR", "unknown")
+    digest = hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        client_address.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"rove-assistant-rate:{digest}"
+
+
+def _assistant_request_is_limited(request):
+    key = _assistant_rate_limit_key(request)
+    if cache.add(key, 1, timeout=ASSISTANT_REQUEST_WINDOW_SECONDS):
+        return False
+    try:
+        return cache.incr(key) > ASSISTANT_REQUEST_LIMIT
+    except ValueError:
+        return not cache.add(key, 1, timeout=ASSISTANT_REQUEST_WINDOW_SECONDS)
 
 
 def _dealer_for(request):
@@ -210,12 +234,8 @@ def assistant_chat(request):
             "error": "For your privacy, remove email addresses and phone numbers before sending your question.",
         }, status=400)
 
-    now = time.time()
-    recent_requests = [stamp for stamp in request.session.get("rove_assistant_requests", []) if now - stamp < 60]
-    if len(recent_requests) >= 12:
+    if _assistant_request_is_limited(request):
         return JsonResponse({"error": "You’ve reached the short-term chat limit. Please wait a minute and try again."}, status=429)
-    recent_requests.append(now)
-    request.session["rove_assistant_requests"] = recent_requests
 
     reply, error = generate_reply(message, history)
     if error == "unconfigured":

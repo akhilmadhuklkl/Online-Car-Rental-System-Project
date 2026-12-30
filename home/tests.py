@@ -6,7 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.cache import cache
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -269,14 +270,17 @@ class AssistantApiTests(TestCase):
         self.assertIn("free usage limit", response.json()["error"])
 
     @patch("home.api_views.generate_reply", return_value=("A demo reply.", None))
-    def test_assistant_limits_repeated_requests_in_the_same_session(self, _mock_reply):
+    def test_assistant_rate_limit_applies_across_new_browser_sessions(self, _mock_reply):
+        cache.clear()
         url = reverse("api_assistant_chat")
         for _ in range(12):
             response = self.client.post(url, data=json.dumps({"message": "Hello"}), content_type="application/json")
             self.assertEqual(response.status_code, 200)
-        limited = self.client.post(url, data=json.dumps({"message": "One more"}), content_type="application/json")
+        fresh_client = Client()
+        limited = fresh_client.post(url, data=json.dumps({"message": "One more"}), content_type="application/json")
         self.assertEqual(limited.status_code, 429)
         self.assertIn("wait a minute", limited.json()["error"])
+        cache.clear()
 
 
 class AssistantFleetContextTests(TestCase):

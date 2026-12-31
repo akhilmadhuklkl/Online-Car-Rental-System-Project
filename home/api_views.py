@@ -34,6 +34,9 @@ ASSISTANT_REQUEST_LIMIT = 12
 ASSISTANT_REQUEST_WINDOW_SECONDS = 60
 CUSTOMER_PASSWORD_RESET_REQUEST_LIMIT = 5
 CUSTOMER_PASSWORD_RESET_WINDOW_SECONDS = 15 * 60
+CUSTOMER_LOGIN_IDENTITY_LIMIT = 8
+CUSTOMER_LOGIN_IP_LIMIT = 30
+CUSTOMER_LOGIN_WINDOW_SECONDS = 15 * 60
 
 
 def _assistant_rate_limit_key(request):
@@ -60,6 +63,30 @@ def _customer_password_reset_is_limited(request):
         return cache.incr(key) > CUSTOMER_PASSWORD_RESET_REQUEST_LIMIT
     except ValueError:
         return not cache.add(key, 1, timeout=CUSTOMER_PASSWORD_RESET_WINDOW_SECONDS)
+
+
+def _customer_login_is_limited(request, identity):
+    client_address = request.META.get("REMOTE_ADDR", "unknown")
+    normalized_identity = identity.strip().casefold()
+    scopes = (
+        ("ip", client_address, CUSTOMER_LOGIN_IP_LIMIT),
+        ("identity", f"{client_address}:{normalized_identity}", CUSTOMER_LOGIN_IDENTITY_LIMIT),
+    )
+    limited = False
+    for scope, value, limit in scopes:
+        digest = hmac.new(
+            settings.SECRET_KEY.encode("utf-8"),
+            value.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        key = f"rove-customer-login:{scope}:{digest}"
+        if cache.add(key, 1, timeout=CUSTOMER_LOGIN_WINDOW_SECONDS):
+            continue
+        try:
+            limited = cache.incr(key) > limit or limited
+        except ValueError:
+            limited = not cache.add(key, 1, timeout=CUSTOMER_LOGIN_WINDOW_SECONDS) or limited
+    return limited
 
 
 def _assistant_request_is_limited(request):
@@ -434,6 +461,8 @@ def customer_login_api(request):
     password = str(data.get("password", ""))
     if not identity or not password:
         return JsonResponse({"error": "Enter your email or username and password."}, status=400)
+    if len(identity) > 150 or _customer_login_is_limited(request, identity):
+        return JsonResponse({"error": "Too many sign-in attempts. Wait a little while and try again."}, status=429)
     username = identity
     if "@" in identity:
         user = User.objects.filter(email__iexact=identity).first()

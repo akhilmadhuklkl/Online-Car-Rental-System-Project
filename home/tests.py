@@ -715,6 +715,44 @@ class CustomerAccessApiTests(TestCase):
         self.assertEqual(dealer_as_customer.status_code, 401)
         self.assertFalse(self.client.get(reverse("api_customer_session")).json()["authenticated"])
 
+    def test_customer_login_rate_limits_repeated_attempts_without_storing_identity_in_cache_key(self):
+        cache.clear()
+        url = reverse("api_customer_login")
+        for _ in range(8):
+            response = self.client.post(
+                url,
+                data=json.dumps({"identity": "attempts@example.test", "password": "incorrect-password"}),
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 401)
+        limited = self.client.post(
+            url,
+            data=json.dumps({"identity": "ATTEMPTS@example.test", "password": "incorrect-password"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(limited.status_code, 429)
+        self.assertIn("Too many sign-in attempts", limited.json()["error"])
+        cache.clear()
+
+    def test_customer_login_rate_limit_is_shared_across_client_sessions(self):
+        cache.clear()
+        url = reverse("api_customer_login")
+        for _ in range(8):
+            response = self.client.post(
+                url,
+                data=json.dumps({"identity": "shared-limit@example.test", "password": "incorrect-password"}),
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 401)
+        limited = Client().post(
+            url,
+            data=json.dumps({"identity": "shared-limit@example.test", "password": "incorrect-password"}),
+            content_type="application/json",
+        )
+        self.assertEqual(limited.status_code, 429)
+        cache.clear()
+
     def test_customer_signup_validates_server_side_and_rejects_duplicate_email(self):
         invalid_response = self.client.post(
             reverse("api_customer_signup"),

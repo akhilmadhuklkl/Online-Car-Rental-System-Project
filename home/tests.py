@@ -10,7 +10,7 @@ from django.contrib.auth.models import User
 from django.conf import settings
 from django.core.cache import cache
 from django.core import mail
-from django.test import Client, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -284,6 +284,33 @@ class AssistantApiTests(TestCase):
         self.assertEqual(limited.status_code, 429)
         self.assertIn("wait a minute", limited.json()["error"])
         cache.clear()
+
+
+class PortfolioFleetCatalogTests(SimpleTestCase):
+    def test_fleet_catalog_has_unique_model_city_records_and_no_unused_image_entries(self):
+        catalog_path = Path(__file__).resolve().parent / "data" / "portfolio_fleet.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        models = catalog["models"]
+        cities = catalog["cities"]
+        normalized_cities = [city.strip().casefold() for city in cities]
+        model_slugs = [model[0].strip().casefold() for model in models]
+        model_identities = [(model[1].strip().casefold(), model[2], model[3].strip().casefold()) for model in models]
+        expected_image_keys = {model[7] for model in models}
+        image_keys = set(catalog["images"])
+        seed_keys = [
+            f"{model[0]}:{city.lower().replace(' ', '-')}"
+            for model in models
+            for city in cities
+        ]
+
+        self.assertEqual(len(models), 50)
+        self.assertEqual(len(cities), 10)
+        self.assertEqual(len(seed_keys), 500)
+        self.assertEqual(len(set(seed_keys)), 500)
+        self.assertEqual(len(set(normalized_cities)), len(cities))
+        self.assertEqual(len(set(model_slugs)), len(models))
+        self.assertEqual(len(set(model_identities)), len(models))
+        self.assertSetEqual(expected_image_keys, image_keys)
 
 
 class AssistantFleetContextTests(TestCase):

@@ -677,7 +677,7 @@ export default function CustomerBookings() {
               {visibleCars.length ? <div className="customer-car-grid">{visibleCars.map((car, index) => {
                 const isBooked = currentAvailableIds !== null && !currentAvailableIds.has(car.id);
                 const isSelected = !isBooked && String(car.id) === selectedId;
-                const studio = getFleetStudioVisual(car.name, car.fuel_type, car.city);
+                const studio = car.is_demo ? getFleetStudioVisual(car.name, car.fuel_type, car.city) : null;
                 const seatCount = Number.parseInt(car.capacity, 10);
                 return <article className={`customer-car-card ${isSelected ? "is-selected" : ""} ${isBooked ? "is-booked" : ""}`} key={car.id}>
                   <div className={`customer-car-card-image ${studio ? "has-studio-render" : ""}`}>

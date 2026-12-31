@@ -540,7 +540,7 @@ export default function LandingPage() {
             const seats = Number.parseInt(car.capacity, 10) || 4;
             const category = getVehicleCategory(car.name);
             const city = car.city || "Kerala";
-            const studio = getFleetStudioVisual(car.name, car.fuel_type, city);
+            const studio = car.is_demo ? getFleetStudioVisual(car.name, car.fuel_type, city) : null;
             return { id: car.id, name: car.name, category, location: city, seats, price: Number.parseInt(car.rent, 10) || 0, image: car.image ?? preview?.image ?? "", studioImage: studio?.image, studioPosition: studio?.position, fuelType: car.fuel_type, modelYear: car.model_year, imageCredit: car.image_credit, imageLicense: car.image_license, imageSourceUrl: car.image_source_url, imageAttributionUrl: car.image_attribution_url, imageIsIllustrative: studio ? true : car.image_is_illustrative, isDemo: Boolean(car.is_demo), showcaseImage: preview?.showcaseImage, accent: preview?.accent ?? "#171b18" };
           });
           setCatalog((currentCatalog) => {

@@ -338,6 +338,23 @@ class PortfolioFleetCatalogTests(SimpleTestCase):
                 self.assertGreaterEqual(seats, 2)
                 self.assertLessEqual(seats, 9)
 
+    def test_every_demo_model_has_a_dedicated_matching_studio_visual(self):
+        catalog_path = Path(__file__).resolve().parent / "data" / "portfolio_fleet.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        visual_map_path = Path(__file__).resolve().parents[1] / "frontend" / "src" / "lib" / "fleet-visuals.ts"
+        visual_map = visual_map_path.read_text(encoding="utf-8")
+        key_block = re.search(r"const studioModelKeys = \[(.*?)\];", visual_map, re.DOTALL)
+        self.assertIsNotNone(key_block, "The studio visual model map must remain available.")
+        visual_keys = re.findall(r'"([^"]+)"', key_block.group(1))
+        expected_keys = [f"{model[1].strip().lower()}|{model[3].strip().lower()}" for model in catalog["models"]]
+
+        self.assertEqual(len(visual_keys), len(catalog["models"]))
+        self.assertEqual(visual_keys, expected_keys)
+        for sheet in range(1, (len(visual_keys) + 8) // 9 + 1):
+            visual_path = visual_map_path.parents[2] / "public" / "images" / "cars" / "studio" / f"fleet-studio-{sheet:02}.png"
+            with self.subTest(sheet=sheet):
+                self.assertTrue(visual_path.is_file(), f"Missing demo fleet render sheet {visual_path.name}.")
+
 
 class PortfolioFleetDatabaseTests(TestCase):
     def test_seeded_demo_rows_match_the_validated_catalog_fields(self):

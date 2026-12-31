@@ -671,6 +671,55 @@ def customer_session_api(request):
 
 
 @_customer_required
+@require_GET
+def customer_data_export(request, customer):
+    orders = Order.objects.filter(user=customer.user).select_related(
+        "car", "car__location", "car_review"
+    ).prefetch_related("reschedule_requests").order_by("id")
+    bookings = []
+    for order in orders:
+        review = getattr(order, "car_review", None)
+        bookings.append({
+            "booking_reference": f"ROVE-{order.pk:06d}",
+            "car": {
+                "name": order.car.name,
+                "city": order.car.location.city if order.car.location else "",
+            },
+            "pickup_date": order.pickup_date.isoformat() if order.pickup_date else None,
+            "return_date": order.return_date.isoformat() if order.return_date else None,
+            "duration_days": int(order.days) if order.days.isdigit() else None,
+            "daily_rate_inr": order.daily_rate or None,
+            "total_inr": order.rent,
+            "status": _booking_status(order),
+            "cancelled_at": order.cancelled_at.isoformat() if order.cancelled_at else None,
+            "reschedule_requests": _reschedule_history(order),
+            "review": {
+                "display_name": review.display_name,
+                "rating": review.rating,
+                "comment": review.comment,
+                "public_consent": review.public_consent,
+                "created_at": review.created_at.isoformat(),
+            } if review else None,
+        })
+
+    response = JsonResponse({
+        "export_version": 1,
+        "exported_at": timezone.now().isoformat(),
+        "profile": {
+            "name": customer.user.get_full_name() or customer.user.username,
+            "email": customer.user.email,
+            "phone": customer.phone,
+            "preferred_city": customer.location.city,
+            "account_created_at": customer.user.date_joined.isoformat(),
+        },
+        "bookings": bookings,
+    }, json_dumps_params={"indent": 2})
+    response["Content-Disposition"] = 'attachment; filename="rove-account-data.json"'
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@_customer_required
 @require_http_methods(["PATCH"])
 def update_customer_profile(request, customer):
     data = _json_body(request)

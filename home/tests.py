@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from CarRental.local_env import load_local_env
 from .assistant import _fleet_context
-from .models import Car, CarDealer, CarReview, Customer, Location, Order
+from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, Location, Order
 
 
 class AssistantApiTests(TestCase):
@@ -447,6 +447,80 @@ class PublicFleetApiTests(TestCase):
 
 
 class CustomerAccessApiTests(TestCase):
+    def test_customer_data_export_is_private_and_only_contains_the_signed_in_customers_records(self):
+        location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="export-dealer@example.test")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        car = Car.objects.create(name="Export test car", car_dealer=dealer, capacity="5", location=location, rent="1800")
+        owner_user = User.objects.create_user(
+            username="export-owner@example.test",
+            email="export-owner@example.test",
+            password="PrivateExportPass!842",
+            first_name="Export",
+            last_name="Owner",
+        )
+        owner = Customer.objects.create(user=owner_user, phone="9876543211", location=location, type="Customer")
+        other_user = User.objects.create_user(username="other-export@example.test", email="other-export@example.test")
+        Customer.objects.create(user=other_user, phone="9876543212", location=location, type="Customer")
+        order = Order.objects.create(
+            user=owner_user,
+            car_dealer=dealer,
+            car=car,
+            rent="3600",
+            daily_rate="1800",
+            days="2",
+            pickup_date=timezone.localdate() - timedelta(days=4),
+            return_date=timezone.localdate() - timedelta(days=2),
+            is_complete=True,
+        )
+        Order.objects.create(user=other_user, car_dealer=dealer, car=car, rent="1800", daily_rate="1800", days="1")
+        CarReview.objects.create(
+            order=order,
+            display_name="Mira R.",
+            rating=5,
+            comment="Pickup was smooth and the car was clean.",
+            public_consent=True,
+        )
+        BookingRescheduleRequest.objects.create(
+            order=order,
+            requested_pickup_date=timezone.localdate() - timedelta(days=4),
+            requested_return_date=timezone.localdate() - timedelta(days=1),
+            proposed_total="5400",
+            status="approved",
+            response_note="Approved by the demo dealer.",
+            requested_at=timezone.now() - timedelta(days=5),
+            decided_at=timezone.now() - timedelta(days=4),
+        )
+
+        url = reverse("api_customer_data_export")
+        guest_response = Client().get(url)
+        self.assertEqual(guest_response.status_code, 401)
+
+        self.client.force_login(owner_user)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("attachment; filename=\"rove-account-data.json\"", response["Content-Disposition"])
+        self.assertIn("no-store", response["Cache-Control"])
+        data = response.json()
+        self.assertEqual(data["profile"], {
+            "name": "Export Owner",
+            "email": owner_user.email,
+            "phone": owner.phone,
+            "preferred_city": "Kochi",
+            "account_created_at": owner_user.date_joined.isoformat(),
+        })
+        self.assertNotIn("password", data["profile"])
+        self.assertEqual(len(data["bookings"]), 1)
+        booking = data["bookings"][0]
+        self.assertEqual(booking["booking_reference"], f"ROVE-{order.pk:06d}")
+        self.assertEqual(booking["car"]["name"], car.name)
+        self.assertEqual(booking["total_inr"], "3600")
+        self.assertEqual(booking["status"], "completed")
+        self.assertEqual(booking["review"]["display_name"], "Mira R.")
+        self.assertEqual(booking["reschedule_requests"][0]["response_note"], "Approved by the demo dealer.")
+        self.assertNotIn(other_user.email, response.content.decode())
+        self.assertNotIn("PrivateExportPass!842", response.content.decode())
+
     def test_legacy_customer_signup_uses_the_same_phone_format_rule(self):
         base_data = {
             "username": "legacy-phone-customer",

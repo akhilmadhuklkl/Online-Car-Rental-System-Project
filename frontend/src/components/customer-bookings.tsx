@@ -264,6 +264,7 @@ export default function CustomerBookings() {
   const [preferredCity, setPreferredCity] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
+  const [exportingAccountData, setExportingAccountData] = useState(false);
   const [profileMessage, setProfileMessage] = useState("");
   const [profileError, setProfileError] = useState("");
   const [cars, setCars] = useState<AvailableCar[]>([]);
@@ -536,6 +537,29 @@ export default function CustomerBookings() {
     }
   }
 
+  async function exportAccountData() {
+    setExportingAccountData(true);
+    setProfileError("");
+    setProfileMessage("");
+    try {
+      const data = await request("/api/customer/data-export");
+      const file = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `rove-account-data-${localDateISO()}.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setProfileMessage("Your account data export has downloaded.");
+    } catch (cause) {
+      setProfileError(cause instanceof Error ? cause.message : "We could not export your account data. Please try again.");
+    } finally {
+      setExportingAccountData(false);
+    }
+  }
+
   if (loading) return <main className="customer-loading"><span className="dealer-spinner" /><p>Loading your journeys…</p></main>;
   const current = bookings.filter((booking) => bookingStatus(booking) !== "completed" && bookingStatus(booking) !== "cancelled");
   const past = bookings.filter((booking) => bookingStatus(booking) === "completed");
@@ -564,7 +588,7 @@ export default function CustomerBookings() {
     </section>
     <section className="customer-account-content">
       <section className="customer-profile-panel" aria-labelledby="customer-profile-title">
-        <div className="customer-profile-heading"><div><p className="customer-fleet-overline">YOUR ACCOUNT</p><h2 id="customer-profile-title">Profile details</h2><p>Keep your contact information and preferred pickup city up to date.</p></div><button type="button" className="customer-profile-toggle" aria-expanded={profileOpen} onClick={() => { setProfileOpen((open) => !open); setProfileError(""); setProfileMessage(""); }}>{profileOpen ? "Close editor" : "Edit profile"}</button></div>
+        <div className="customer-profile-heading"><div><p className="customer-fleet-overline">YOUR ACCOUNT</p><h2 id="customer-profile-title">Profile details</h2><p>Keep your contact information and preferred pickup city up to date.</p></div><div className="customer-profile-heading-actions"><button type="button" className="customer-profile-export" onClick={() => void exportAccountData()} disabled={exportingAccountData}>{exportingAccountData ? "Preparing…" : "Export my data"}<span aria-hidden="true">↓</span></button><button type="button" className="customer-profile-toggle" aria-expanded={profileOpen} onClick={() => { setProfileOpen((open) => !open); setProfileError(""); setProfileMessage(""); }}>{profileOpen ? "Close editor" : "Edit profile"}</button></div></div>
         {profileMessage ? <p className="customer-profile-feedback is-success" role="status">{profileMessage}</p> : null}
         {profileError ? <p className="customer-profile-feedback is-error" role="alert">{profileError}</p> : null}
         {profileOpen ? <form id="customer-profile-form" className="customer-profile-form" onSubmit={(event) => void saveProfile(event)}>

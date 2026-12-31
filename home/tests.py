@@ -626,7 +626,13 @@ class CustomerAccessApiTests(TestCase):
         self.assertEqual(bookings_response.status_code, 401)
         self.assertEqual(booking_response.status_code, 401)
 
-    def test_customer_signup_creates_session_and_empty_booking_list(self):
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        DEFAULT_FROM_EMAIL="notifications@rove.test",
+        ROVE_FRONTEND_URL="http://localhost:3000",
+    )
+    def test_customer_signup_requires_email_verification_before_login(self):
+        cache.clear()
         signup_response = self.client.post(
             reverse("api_customer_signup"),
             data=json.dumps({
@@ -641,14 +647,43 @@ class CustomerAccessApiTests(TestCase):
 
         self.assertEqual(signup_response.status_code, 201)
         self.assertTrue(signup_response.json()["ok"])
-        session_response = self.client.get(reverse("api_customer_session"))
-        bookings_response = self.client.get(reverse("api_customer_bookings"))
-        self.assertEqual(session_response.status_code, 200)
-        self.assertTrue(session_response.json()["authenticated"])
-        self.assertEqual(bookings_response.status_code, 200)
-        self.assertEqual(bookings_response.json()["bookings"], [])
-        self.client.post(reverse("api_customer_logout"))
+        self.assertTrue(signup_response.json()["verification_required"])
         self.assertEqual(self.client.get(reverse("api_customer_session")).status_code, 401)
+        customer_user = User.objects.get(email="customer@example.test")
+        self.assertFalse(customer_user.is_active)
+        self.assertEqual(len(mail.outbox), 1)
+        verification_url = re.search(r"http://localhost:3000/customer/verify-email/(\S+)", mail.outbox[0].body)
+        self.assertIsNotNone(verification_url)
+        uid, token = verification_url.group(1).rstrip("/.").split("/")
+
+        unverified_login = self.client.post(
+            reverse("api_customer_login"),
+            data=json.dumps({"identity": "customer@example.test", "password": "RovePortfolio!Pass842"}),
+            content_type="application/json",
+        )
+        self.assertEqual(unverified_login.status_code, 401)
+        with override_settings(PASSWORD_RESET_TIMEOUT=-1):
+            expired = self.client.post(
+                reverse("api_customer_email_verification_confirm"),
+                data=json.dumps({"uid": uid, "token": token}),
+                content_type="application/json",
+            )
+        self.assertEqual(expired.status_code, 400)
+
+        verified = self.client.post(
+            reverse("api_customer_email_verification_confirm"),
+            data=json.dumps({"uid": uid, "token": token}),
+            content_type="application/json",
+        )
+        self.assertEqual(verified.status_code, 200)
+        customer_user.refresh_from_db()
+        self.assertTrue(customer_user.is_active)
+        idempotent_verify = self.client.post(
+            reverse("api_customer_email_verification_confirm"),
+            data=json.dumps({"uid": uid, "token": token}),
+            content_type="application/json",
+        )
+        self.assertEqual(idempotent_verify.status_code, 200)
 
         login_response = self.client.post(
             reverse("api_customer_login"),
@@ -657,6 +692,8 @@ class CustomerAccessApiTests(TestCase):
         )
         self.assertEqual(login_response.status_code, 200)
         self.assertTrue(self.client.get(reverse("api_customer_session")).json()["authenticated"])
+        self.assertEqual(self.client.get(reverse("api_customer_bookings")).json()["bookings"], [])
+        cache.clear()
 
     def test_customer_session_restores_from_a_new_client_with_session_cookie(self):
         location = Location.objects.create(city="Kochi")
@@ -753,6 +790,11 @@ class CustomerAccessApiTests(TestCase):
         self.assertEqual(limited.status_code, 429)
         cache.clear()
 
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        DEFAULT_FROM_EMAIL="notifications@rove.test",
+        ROVE_FRONTEND_URL="http://localhost:3000",
+    )
     def test_customer_signup_validates_server_side_and_rejects_duplicate_email(self):
         invalid_response = self.client.post(
             reverse("api_customer_signup"),
@@ -786,6 +828,35 @@ class CustomerAccessApiTests(TestCase):
         self.assertEqual(created_response.status_code, 201)
         self.assertEqual(duplicate_response.status_code, 409)
         self.assertEqual(Customer.objects.filter(user__email__iexact=signup_data["email"]).count(), 1)
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        DEFAULT_FROM_EMAIL="notifications@rove.test",
+        ROVE_FRONTEND_URL="http://localhost:3000",
+    )
+    def test_customer_verification_resend_is_generic_and_only_sends_to_unverified_customers(self):
+        cache.clear()
+        location = Location.objects.create(city="Kochi")
+        customer_user = User.objects.create_user(
+            username="resend-customer@example.test",
+            email="resend-customer@example.test",
+            password="CustomerPass!842",
+            is_active=False,
+        )
+        Customer.objects.create(user=customer_user, phone="9876543210", location=location, type="Customer")
+        url = reverse("api_customer_email_verification_resend")
+        known = self.client.post(url, data=json.dumps({"email": "RESEND-CUSTOMER@example.test"}), content_type="application/json")
+        unknown = self.client.post(url, data=json.dumps({"email": "unknown@example.test"}), content_type="application/json")
+        self.assertEqual(known.status_code, 200)
+        self.assertEqual(known.json(), unknown.json())
+        self.assertEqual(len(mail.outbox), 1)
+
+        customer_user.is_active = True
+        customer_user.save(update_fields=["is_active"])
+        active_account = self.client.post(url, data=json.dumps({"email": customer_user.email}), content_type="application/json")
+        self.assertEqual(active_account.json(), known.json())
+        self.assertEqual(len(mail.outbox), 1)
+        cache.clear()
 
     def test_customer_can_book_and_cancel_a_car(self):
         dealer_location = Location.objects.create(city="Kochi")

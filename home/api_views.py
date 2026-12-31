@@ -37,6 +37,8 @@ CUSTOMER_PASSWORD_RESET_WINDOW_SECONDS = 15 * 60
 CUSTOMER_LOGIN_IDENTITY_LIMIT = 8
 CUSTOMER_LOGIN_IP_LIMIT = 30
 CUSTOMER_LOGIN_WINDOW_SECONDS = 15 * 60
+CUSTOMER_EMAIL_VERIFICATION_RESEND_LIMIT = 5
+CUSTOMER_EMAIL_VERIFICATION_RESEND_WINDOW_SECONDS = 60 * 60
 
 
 def _assistant_rate_limit_key(request):
@@ -87,6 +89,23 @@ def _customer_login_is_limited(request, identity):
         except ValueError:
             limited = not cache.add(key, 1, timeout=CUSTOMER_LOGIN_WINDOW_SECONDS) or limited
     return limited
+
+
+def _customer_email_verification_resend_is_limited(request, email):
+    client_address = request.META.get("REMOTE_ADDR", "unknown")
+    value = f"{client_address}:{email.strip().casefold()}"
+    digest = hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        value.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    key = f"rove-customer-verification-resend:{digest}"
+    if cache.add(key, 1, timeout=CUSTOMER_EMAIL_VERIFICATION_RESEND_WINDOW_SECONDS):
+        return False
+    try:
+        return cache.incr(key) > CUSTOMER_EMAIL_VERIFICATION_RESEND_LIMIT
+    except ValueError:
+        return not cache.add(key, 1, timeout=CUSTOMER_EMAIL_VERIFICATION_RESEND_WINDOW_SECONDS)
 
 
 def _assistant_request_is_limited(request):
@@ -438,18 +457,96 @@ def customer_signup_api(request):
     if User.objects.filter(email__iexact=email).exists() or User.objects.filter(username__iexact=email).exists():
         return JsonResponse({"error": "An account with that email already exists. Sign in instead."}, status=409)
     first_name, _, last_name = name.partition(" ")
-    user = User(username=email, email=email, first_name=first_name, last_name=last_name)
+    user = User(username=email, email=email, first_name=first_name, last_name=last_name, is_active=False)
     try:
         validate_password(password, user)
     except ValidationError as error:
         return JsonResponse({"error": " ".join(error.messages)}, status=400)
-    with transaction.atomic():
-        user.set_password(password)
-        user.save()
-        location, _ = Location.objects.get_or_create(city__iexact=city, defaults={"city": city})
-        Customer.objects.create(user=user, phone=phone, location=location, type="Customer")
-    login(request, user)
-    return JsonResponse({"ok": True}, status=201)
+    try:
+        with transaction.atomic():
+            user.set_password(password)
+            user.save()
+            location, _ = Location.objects.get_or_create(city__iexact=city, defaults={"city": city})
+            Customer.objects.create(user=user, phone=phone, location=location, type="Customer")
+            _send_customer_email_verification(user)
+    except Exception:
+        logger.exception("Customer sign-up verification email could not be sent.")
+        return JsonResponse({"error": "We couldn’t send the verification email. Please try again shortly."}, status=503)
+    return JsonResponse({
+        "ok": True,
+        "verification_required": True,
+        "message": "Check your email for a link to verify your Rove account before signing in.",
+    }, status=201)
+
+
+def _send_customer_email_verification(user):
+    frontend_url = getattr(settings, "ROVE_FRONTEND_URL", "").rstrip("/")
+    if not frontend_url or not settings.DEFAULT_FROM_EMAIL:
+        raise RuntimeError("Customer verification email is not configured.")
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    verification_url = f"{frontend_url}/customer/verify-email/{uid}/{token}"
+    send_mail(
+        subject="Verify your Rove customer account",
+        message=(
+            "Welcome to Rove. Confirm your email address to activate your customer account.\n\n"
+            f"Use this one-time link within one hour:\n{verification_url}\n\n"
+            "If you did not create a Rove account, you can ignore this email."
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[user.email],
+        fail_silently=False,
+    )
+
+
+@require_POST
+def customer_email_verification_confirm_api(request):
+    data = _json_body(request)
+    uid = str(data.get("uid", "")) if data else ""
+    token = str(data.get("token", "")) if data else ""
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.get(pk=user_id)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        user = None
+    is_customer = Customer.objects.filter(user=user, type="Customer").exists() if user else False
+    if not user or not is_customer:
+        return JsonResponse({"error": "This verification link is invalid or has expired. Request a new link to continue."}, status=400)
+    if user.is_active:
+        return JsonResponse({"ok": True, "message": "Your email is already verified. You can sign in."})
+    if not default_token_generator.check_token(user, token):
+        return JsonResponse({"error": "This verification link is invalid or has expired. Request a new link to continue."}, status=400)
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+    return JsonResponse({"ok": True, "message": "Your email is verified. You can now sign in."})
+
+
+@require_POST
+def customer_email_verification_resend_api(request):
+    data = _json_body(request)
+    email = str(data.get("email", "")).strip() if data else ""
+    generic_response = JsonResponse({
+        "ok": True,
+        "message": "If the address belongs to an unverified Rove customer, we’ll send a verification link shortly.",
+    })
+    try:
+        validate_email(email)
+    except ValidationError:
+        return generic_response
+    if _customer_email_verification_resend_is_limited(request, email):
+        return generic_response
+    customer = Customer.objects.select_related("user").filter(
+        user__email__iexact=email,
+        user__is_active=False,
+        type="Customer",
+    ).first()
+    if customer is None:
+        return generic_response
+    try:
+        _send_customer_email_verification(customer.user)
+    except Exception:
+        logger.exception("Customer verification email could not be resent.")
+    return generic_response
 
 
 @require_POST

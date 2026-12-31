@@ -85,6 +85,8 @@ export default function AuthScreen({ audience, mode }: AuthScreenProps) {
       if (!response.ok) throw new Error(result.error ?? "Unable to continue. Please try again.");
       if (isHost) {
         router.push("/dealer/dashboard");
+      } else if (signup) {
+        router.push("/customer/verify-email");
       } else {
         const bookingDetails = new URLSearchParams(window.location.search);
         router.push(`/customer/bookings${bookingDetails.size ? `?${bookingDetails.toString()}` : ""}`);

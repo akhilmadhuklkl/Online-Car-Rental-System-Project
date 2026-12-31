@@ -9,7 +9,7 @@ import { customerPhoneError, normalizeCustomerPhone } from "@/lib/customer-phone
 import CustomerDataNotice from "@/components/customer-data-notice";
 import "./customer-profile.css";
 
-type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null };
+type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null; is_demo?: boolean };
 type BookingStatus = "upcoming" | "in_progress" | "return_due" | "completed" | "cancelled" | "dates_unavailable";
 type RescheduleHistoryItem = { id: number; pickup_date: string; return_date: string; proposed_total: string; status: "pending" | "approved" | "declined" | "cancelled"; response_note?: string; requested_at?: string | null; decided_at?: string | null };
 type BookingReview = { display_name: string; rating: number; comment: string };
@@ -664,7 +664,7 @@ export default function CustomerBookings() {
         {cars.length ? <form className="customer-booking-form" onSubmit={book}>
           {!reviewing ? <>
             <div className="customer-fleet-browser">
-              <div className="customer-fleet-browser-heading"><div><span className="customer-fleet-overline">FIND YOUR DRIVE</span><h3>Choose from the fleet</h3><p>Search, narrow your options, then select a car to continue.</p></div><span className="customer-fleet-total">{filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span></div>
+              <div className="customer-fleet-browser-heading"><div><span className="customer-fleet-overline">FIND YOUR DRIVE</span><h3>Choose from the fleet</h3><p>Search, narrow your options, then select a car to continue. Sample listings use illustrative demo details. Dealer listings are supplied by registered fleet accounts.</p></div><span className="customer-fleet-total">{filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span></div>
               <div className="customer-fleet-controls">
                 <label className="customer-fleet-search">Search the fleet<input type="search" value={carSearch} onChange={(event) => { setCarSearch(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }} placeholder="Model, city, fuel, year, seats…" aria-label="Search available cars" /></label>
                 <label>Fuel<select value={fuelFilter} onChange={(event) => { setFuelFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">All fuel types</option>{[...new Set(cars.map((car) => car.fuel_type?.toLowerCase()).filter((fuel): fuel is string => Boolean(fuel)))].sort().map((fuel) => <option key={fuel} value={fuel}>{fuel.toUpperCase()}</option>)}</select></label>
@@ -684,6 +684,7 @@ export default function CustomerBookings() {
                     {studio ? <div className="customer-car-card-studio" role="img" aria-label={`${car.name}, illustrative studio render`} style={{ backgroundImage: `url("${studio.image}")`, backgroundPosition: studio.position }} /> : car.image ? <Image src={car.image} alt={`${car.name} rental car`} fill sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" unoptimized={car.image.startsWith("http")} /> : <span aria-hidden="true">ROVE / FLEET</span>}
                     <span className="customer-car-card-image-index">{String((carPage - 1) * carsPerPage + index + 1).padStart(3, "0")}</span>
                     {isBooked ? <span className="customer-car-booked-label" role="status">BOOKED</span> : null}
+                    <span className={`vehicle-source-badge vehicle-source-badge-card ${car.is_demo ? "is-sample" : "is-dealer"}`}>{car.is_demo ? "Sample listing" : "Dealer listing"}</span>
                   </div>
                   <div className="customer-car-card-content">
                     <div className="customer-car-card-title"><div><h4>{car.name}</h4><p>{getCustomerVehicleLabel(car)}{car.model_year ? ` · ${car.model_year}` : ""}</p></div><span className="customer-car-card-price"><strong>{rupees(car.rent)}</strong><small>per day</small></span></div>

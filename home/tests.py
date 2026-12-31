@@ -465,6 +465,26 @@ class PublicFleetApiTests(TestCase):
         self.assertEqual(car["city"], "Kochi")
         self.assertEqual(car["image"], "https://example.test/demo-car.png")
         self.assertEqual(car["fuel_type"], "Petrol")
+        self.assertTrue(car["is_demo"])
+
+    def test_public_fleet_marks_dealer_listings_as_non_demo(self):
+        location = Location.objects.create(city="Pune")
+        dealer_user = User.objects.create_user(username="real-listing-dealer@example.test")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        Car.objects.create(
+            name="Dealer-listed sedan",
+            car_dealer=dealer,
+            capacity="5",
+            location=location,
+            rent="2200",
+            fuel_type="Diesel",
+        )
+
+        response = self.client.get(reverse("api_public_cars"))
+
+        self.assertEqual(response.status_code, 200)
+        car = next(item for item in response.json()["cars"] if item["name"] == "Dealer-listed sedan")
+        self.assertFalse(car["is_demo"])
 
     def test_public_car_history_shows_only_anonymized_completed_rental_timeline(self):
         location = Location.objects.create(city="Kochi")

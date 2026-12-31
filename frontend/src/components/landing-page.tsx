@@ -23,6 +23,7 @@ type Vehicle = {
   imageSourceUrl?: string;
   imageAttributionUrl?: string;
   imageIsIllustrative?: boolean;
+  isDemo: boolean;
   showcaseImage?: string;
   studioImage?: string;
   studioPosition?: string;
@@ -95,7 +96,7 @@ const vehicles: Vehicle[] = featuredCars.map((car) => {
     id: car.id, name: car.name, category: car.category, location: car.location, seats: car.seats,
     price: car.price, image: frame?.image ?? "", showcaseImage: cutout ? repositoryImage(cutout) : undefined,
     studioImage: frame?.image, studioPosition: frame?.position,
-    accent: "#171b18", fuelType: car.fuel,
+    accent: "#171b18", fuelType: car.fuel, isDemo: true,
   };
 });
 
@@ -414,6 +415,7 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
             {brand ? <span className="vehicle-brand-badge" aria-label={`${brand.name} vehicle brand logo`}><Image src={brand.logo} alt="" width={78} height={30} className="vehicle-brand-logo" /></span> : null}
           </div>
           <div className="vehicle-detail-summary">
+            <span className={`vehicle-source-badge ${vehicle.isDemo ? "is-sample" : "is-dealer"}`}>{vehicle.isDemo ? "Sample listing" : "Dealer listing"}</span>
             <p className="eyebrow"><span className="eyebrow-line" /> YOUR NEXT DRIVE</p>
             <p className="vehicle-detail-category">{vehicle.category}{vehicle.modelYear ? ` · ${vehicle.modelYear}` : ""}</p>
             <h2 id="vehicle-detail-title">{vehicle.name}</h2>
@@ -478,6 +480,7 @@ function VehicleCard({ vehicle, isBooked = false, onView }: { vehicle: Vehicle; 
       <div className={`vehicle-visual ${vehicle.studioImage ? "vehicle-visual-studio" : ""}`} style={vehicle.studioImage ? undefined : { backgroundColor: vehicle.accent }}>
         {vehicle.studioImage ? <div className="vehicle-image vehicle-image-studio" role="img" aria-label={`${vehicle.name}, AI-generated illustrative studio render in ${vehicle.location}`} style={{ backgroundImage: `url("${vehicle.studioImage}")`, backgroundPosition: vehicle.studioPosition }} /> : <Image src={vehicle.image} alt={`${vehicle.name} rental car${vehicle.imageIsIllustrative ? " (illustrative photo)" : ""}`} fill unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" className="vehicle-image" />}
         {isBooked ? <span className="vehicle-booked-label" role="status">BOOKED</span> : null}
+        <span className={`vehicle-source-badge vehicle-source-badge-card ${vehicle.isDemo ? "is-sample" : "is-dealer"}`}>{vehicle.isDemo ? "Sample listing" : "Dealer listing"}</span>
       </div>
       <div className="vehicle-info">
         <div className="vehicle-card-heading"><div><h3>{vehicle.name}</h3><p>{vehicle.fuelType?.toLowerCase() === "ev" ? `Electric ${vehicle.category}` : vehicle.fuelType?.toLowerCase() === "hybrid" ? `Hybrid ${vehicle.category}` : vehicle.category}{vehicle.modelYear ? ` · ${vehicle.modelYear}` : ""}</p></div><span className="vehicle-card-price"><strong>₹{vehicle.price.toLocaleString("en-IN")}</strong><small>per day</small></span></div>
@@ -538,7 +541,7 @@ export default function LandingPage() {
             const category = getVehicleCategory(car.name);
             const city = car.city || "Kerala";
             const studio = getFleetStudioVisual(car.name, car.fuel_type, city);
-            return { id: car.id, name: car.name, category, location: city, seats, price: Number.parseInt(car.rent, 10) || 0, image: car.image ?? preview?.image ?? "", studioImage: studio?.image, studioPosition: studio?.position, fuelType: car.fuel_type, modelYear: car.model_year, imageCredit: car.image_credit, imageLicense: car.image_license, imageSourceUrl: car.image_source_url, imageAttributionUrl: car.image_attribution_url, imageIsIllustrative: studio ? true : car.image_is_illustrative, showcaseImage: preview?.showcaseImage, accent: preview?.accent ?? "#171b18" };
+            return { id: car.id, name: car.name, category, location: city, seats, price: Number.parseInt(car.rent, 10) || 0, image: car.image ?? preview?.image ?? "", studioImage: studio?.image, studioPosition: studio?.position, fuelType: car.fuel_type, modelYear: car.model_year, imageCredit: car.image_credit, imageLicense: car.image_license, imageSourceUrl: car.image_source_url, imageAttributionUrl: car.image_attribution_url, imageIsIllustrative: studio ? true : car.image_is_illustrative, isDemo: Boolean(car.is_demo), showcaseImage: preview?.showcaseImage, accent: preview?.accent ?? "#171b18" };
           });
           setCatalog((currentCatalog) => {
             const currentIds = currentCatalog.map((car) => car.id).sort((a, b) => a - b).join(",");
@@ -647,7 +650,7 @@ export default function LandingPage() {
 
       <section className="intro-section">
         <div className="intro-copy"><p className="eyebrow"><span className="eyebrow-line" /> A LITTLE MORE FREEDOM</p><h2>Good trips start<br />with <em>great drives.</em></h2></div>
-        <p className="intro-description">Explore a curated demo fleet across cities, vehicle types, and fuel options. Compare daily rates and find a ride that fits your trip.</p>
+        <p className="intro-description">Explore a curated fleet across cities, vehicle types, and fuel options. Sample listings use illustrative demo details. Dealer listings are supplied by registered fleet accounts.</p>
         <div className="intro-stats" aria-label="Demo fleet at a glance">
           {fleetMetrics.map((metric) => <div className="intro-stat" key={metric.label}><strong>{catalogLoaded && metric.value ? metric.value : "—"}</strong><span>{metric.label}</span></div>)}
         </div>

@@ -7,6 +7,8 @@ import RoveAssistant from "./rove-assistant";
 import VehicleImage, { VehicleStudioImage } from "./vehicle-image";
 import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 import { fleetSearchMatches } from "@/lib/fleet-search";
+import { canProceedWithVehicleBooking, getVehicleAvailabilityStatus, type VehicleAvailabilityStatus } from "@/lib/vehicle-availability";
+import "./landing-availability.css";
 
 type VehicleCategory = "SUV" | "Sedan" | "Compact" | "Premium";
 type FuelFilter = "All fuels" | "Petrol" | "Diesel" | "CNG" | "EV" | "Hybrid";
@@ -319,7 +321,7 @@ function getVehicleDescription(vehicle: Vehicle) {
   return `${vehicle.name} is listed in the ${vehicle.category} range, suited to ${tripCopy[vehicle.category]}. It seats ${vehicle.seats} passengers and runs on ${power}. Its pick-up base is ${vehicle.location}. The details and daily rate help you compare this car with your plans before choosing dates and reviewing the booking total.`;
 }
 
-function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDate, returnDate, onClose }: { vehicle: Vehicle; isBooked: boolean; availabilityChecked: boolean; pickupDate: string; returnDate: string; onClose: () => void }) {
+function VehicleDetailsModal({ vehicle, availabilityStatus, pickupDate, returnDate, onClose, onRetryAvailability }: { vehicle: Vehicle; availabilityStatus: VehicleAvailabilityStatus; pickupDate: string; returnDate: string; onClose: () => void; onRetryAvailability: () => void }) {
   const dialogRef = useRef<HTMLElement>(null);
   const [history, setHistory] = useState<PublicRentalHistory>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -428,10 +430,16 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
             <h2 id="vehicle-detail-title">{vehicle.name}</h2>
             <p className="vehicle-detail-location">{vehicle.location}, India</p>
             <div className="vehicle-detail-rate"><strong>₹{vehicle.price.toLocaleString("en-IN")}</strong><span>per day</span></div>
-            <div className={`vehicle-detail-availability ${isBooked ? "unavailable" : ""}`} role="status">
-              <span aria-hidden="true">{isBooked ? "●" : "●"}</span>
-              {isBooked ? "Booked for your selected dates" : availabilityChecked ? "Available for your selected dates" : "Choose dates to check availability"}
+            <div className={`vehicle-detail-availability ${availabilityStatus === "unavailable" || availabilityStatus === "error" || availabilityStatus === "invalid-dates" ? "unavailable" : availabilityStatus === "available" ? "available" : ""}`} role="status" aria-live="polite">
+              <span aria-hidden="true">●</span>
+              {availabilityStatus === "available" ? "Available for your selected dates" : null}
+              {availabilityStatus === "unavailable" ? "Booked for your selected dates" : null}
+              {availabilityStatus === "checking" ? "Checking your selected dates…" : null}
+              {availabilityStatus === "error" ? "We couldn’t verify availability for these dates." : null}
+              {availabilityStatus === "invalid-dates" ? "Enter a valid pick-up and return date range." : null}
+              {availabilityStatus === "dates-needed" ? "Choose dates to check availability" : null}
             </div>
+            {availabilityStatus === "error" ? <button className="vehicle-availability-retry" type="button" onClick={onRetryAvailability}>Retry availability check</button> : null}
             {validDates ? <div className="vehicle-detail-trip"><span>{formatTripDate(pickupDate)} <b>→</b> {formatTripDate(returnDate)}</span><strong>{requestedDays} {requestedDays === 1 ? "day" : "days"} · ₹{(requestedDays * vehicle.price).toLocaleString("en-IN")}</strong></div> : <p className="vehicle-detail-trip-hint">Pick-up and return dates can be added in the booking planner.</p>}
           </div>
         </div>
@@ -475,7 +483,7 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
           </section>
           <div className="vehicle-detail-footer">
             <p>Transparent daily pricing. Your final dates and rental total are reviewed before confirmation.</p>
-            {isBooked ? <button className="vehicle-detail-book is-unavailable" type="button" disabled>Unavailable for these dates</button> : <a className="vehicle-detail-book" href={`/customer/bookings?${bookingQuery.toString()}`}>Book this car <ArrowIcon /></a>}
+            {!canProceedWithVehicleBooking(availabilityStatus) ? <button className="vehicle-detail-book is-unavailable" type="button" disabled>{availabilityStatus === "unavailable" ? "Unavailable for these dates" : availabilityStatus === "checking" ? "Checking availability…" : availabilityStatus === "error" ? "Availability needs checking" : "Choose valid dates"}</button> : <a className="vehicle-detail-book" href={`/customer/bookings?${bookingQuery.toString()}`}>Book this car <ArrowIcon /></a>}
           </div>
         </div>
       </section>
@@ -483,12 +491,16 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
   );
 }
 
-function VehicleCard({ vehicle, isBooked = false, onView }: { vehicle: Vehicle; isBooked?: boolean; onView: (vehicle: Vehicle) => void }) {
+function VehicleCard({ vehicle, availabilityStatus = "dates-needed", onView }: { vehicle: Vehicle; availabilityStatus?: VehicleAvailabilityStatus; onView: (vehicle: Vehicle) => void }) {
+  const isBooked = availabilityStatus === "unavailable";
   return (
     <article className={`vehicle-card ${isBooked ? "is-booked" : ""}`}>
       <div className={`vehicle-visual ${vehicle.studioImage ? "vehicle-visual-studio" : ""}`} style={vehicle.studioImage ? undefined : { backgroundColor: vehicle.accent }}>
         {vehicle.studioImage ? <VehicleStudioImage src={vehicle.studioImage} position={vehicle.studioPosition ?? "center"} vehicleName={vehicle.name} alt={`${vehicle.name}, AI-generated illustrative studio render in ${vehicle.location}`} className="vehicle-image vehicle-image-studio" /> : <VehicleImage src={vehicle.image} vehicleName={vehicle.name} alt={`${vehicle.name} rental car${vehicle.imageIsIllustrative ? " (illustrative photo)" : ""}`} unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" className="vehicle-image" />}
         {isBooked ? <span className="vehicle-booked-label" role="status">BOOKED</span> : null}
+        {availabilityStatus === "available" ? <span className="vehicle-availability-badge is-available" role="status">AVAILABLE FOR DATES</span> : null}
+        {availabilityStatus === "checking" ? <span className="vehicle-availability-badge is-checking" role="status">CHECKING DATES</span> : null}
+        {availabilityStatus === "error" ? <span className="vehicle-availability-badge is-error" role="status">AVAILABILITY UNCONFIRMED</span> : null}
         <span className={`vehicle-source-badge vehicle-source-badge-card ${vehicle.isDemo ? "is-sample" : "is-dealer"}`}>{vehicle.isDemo ? "Sample listing" : "Dealer listing"}</span>
       </div>
       <div className="vehicle-info">
@@ -521,6 +533,7 @@ export default function LandingPage() {
   const [today, setToday] = useState("");
   const [dateAvailability, setDateAvailability] = useState<{ key: string; ids: Set<number> } | null>(null);
   const [dateAvailabilityErrorKey, setDateAvailabilityErrorKey] = useState("");
+  const [availabilityRetryToken, setAvailabilityRetryToken] = useState(0);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
   const [headerAtTop, setHeaderAtTop] = useState(true);
   useEffect(() => {
@@ -573,26 +586,46 @@ export default function LandingPage() {
   const availabilityKey = today && pickupDate && returnDate && pickupDate >= today && requestedDays > 0 && requestedDays <= 365 ? `${pickupDate}/${returnDate}` : "";
   useEffect(() => {
     if (!availabilityKey) return;
-    const controller = new AbortController();
     const [pickup, returned] = availabilityKey.split("/");
     const params = new URLSearchParams({ pickup_date: pickup, return_date: returned });
-    void fetch(`/api/backend-proxy/api/cars?${params.toString()}`, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
+    let active = true;
+    let timer: number | undefined;
+    let activeController: AbortController | null = null;
+    const checkAvailability = async () => {
+      activeController = new AbortController();
+      try {
+        const response = await fetch(`/api/backend-proxy/api/cars?${params.toString()}`, { credentials: "same-origin", cache: "no-store", signal: activeController.signal });
         const result = await response.json().catch(() => ({}));
-        if (!response.ok || !Array.isArray(result.cars)) throw new Error("We could not check availability for those dates.");
-        if (controller.signal.aborted) return;
+        if (!response.ok || !Array.isArray(result.cars) || result.cars.some((car: unknown) => !car || typeof car !== "object" || !Number.isInteger((car as { id?: unknown }).id) || (car as { id: number }).id < 1)) {
+          throw new Error("We could not check availability for those dates.");
+        }
+        if (!active) return;
         setDateAvailability({ key: availabilityKey, ids: new Set<number>(result.cars.map((car: { id: number }) => car.id)) });
         setDateAvailabilityErrorKey("");
-      })
-      .catch((cause: unknown) => {
-        if (cause instanceof DOMException && cause.name === "AbortError") return;
+      } catch (cause: unknown) {
+        if (!active || (cause instanceof DOMException && cause.name === "AbortError")) return;
+        setDateAvailability((current) => current?.key === availabilityKey ? null : current);
         setDateAvailabilityErrorKey(availabilityKey);
-      });
-    return () => controller.abort();
-  }, [availabilityKey]);
+      } finally {
+        if (active) timer = window.setTimeout(() => void checkAvailability(), 30_000);
+      }
+    };
+    void checkAvailability();
+    return () => {
+      active = false;
+      activeController?.abort();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [availabilityKey, availabilityRetryToken]);
 
   const currentAvailableIds = dateAvailability?.key === availabilityKey ? dateAvailability.ids : null;
   const checkingDateAvailability = Boolean(availabilityKey && !currentAvailableIds && dateAvailabilityErrorKey !== availabilityKey);
+  const getAvailabilityStatus = (vehicleId: number) => getVehicleAvailabilityStatus({ availabilityKey, hasDateInput: Boolean(pickupDate || returnDate), hasError: dateAvailabilityErrorKey === availabilityKey && Boolean(availabilityKey), availableIds: currentAvailableIds, vehicleId });
+  const retryAvailability = () => {
+    setDateAvailability(null);
+    setDateAvailabilityErrorKey("");
+    setAvailabilityRetryToken((token) => token + 1);
+  };
 
   const matchingListings = useMemo(() => catalog.filter((vehicle) => {
     const matchesCategory = category === "All cars" || vehicle.category === category;
@@ -658,7 +691,7 @@ export default function LandingPage() {
           <label className="search-field"><span className="field-icon calendar-icon" aria-hidden="true">▦</span><span className="field-copy"><span className="field-label">Return</span><input aria-label="Return date" type="date" min={pickupDate ? shiftDate(pickupDate, 1) : shiftDate(today, 1)} max={pickupDate ? shiftDate(pickupDate, 365) : undefined} value={returnDate} onChange={(event) => { setReturnDate(event.target.value); setDateAvailability(null); setDateAvailabilityErrorKey(""); }} /></span></label>
           <button className="button button-dark search-button" type="submit"><span>Search cars</span><ArrowIcon /></button>
         </form>
-        <p className="search-hint" aria-live="polite"><span aria-hidden="true">✦</span> Want a little inspiration? <button type="button" onClick={() => { setQuery("SUV"); document.getElementById("fleet")?.scrollIntoView({ behavior: "smooth" }); }}>Browse SUVs</button>{checkingDateAvailability ? " · Checking availability for your dates…" : currentAvailableIds ? " · Availability checked for your dates" : dateAvailabilityErrorKey === availabilityKey && availabilityKey ? " · Could not check availability for those dates" : " · Select dates to see which cars are booked"}</p>
+        <p className="search-hint" aria-live="polite"><span aria-hidden="true">✦</span> Want a little inspiration? <button type="button" onClick={() => { setQuery("SUV"); document.getElementById("fleet")?.scrollIntoView({ behavior: "smooth" }); }}>Browse SUVs</button>{checkingDateAvailability ? " · Checking availability for your dates…" : currentAvailableIds ? " · Availability checked for your dates" : dateAvailabilityErrorKey === availabilityKey && availabilityKey ? <> · Could not verify these dates. <button type="button" onClick={retryAvailability}>Retry check</button></> : pickupDate || returnDate ? " · Enter a valid pick-up and return date range" : " · Select dates to see which cars are booked"}</p>
       </section>
 
       <section className="intro-section">
@@ -684,7 +717,7 @@ export default function LandingPage() {
         <div className="fleet-toolbar"><div className="category-tabs" role="group" aria-label="Filter by car type">{categories.map((item) => <button className={`category-tab ${category === item ? "active" : ""}`} type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="fleet-search"><span aria-hidden="true">⌕</span><input aria-label="Search cars by model, type, fuel, city, year or seats" placeholder="Search models, cities, fuel or seats" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label></div>
         <div className="fuel-filter-tabs" role="group" aria-label="Filter by fuel type">{fuelFilters.map((item) => { const count = item === "All fuels" ? new Set(catalog.map((car) => `${car.name}:${car.fuelType}`)).size : new Set(catalog.filter((car) => car.fuelType?.toLowerCase() === item.toLowerCase()).map((car) => `${car.name}:${car.fuelType}`)).size; return <button className={`fuel-filter ${fuelFilter === item ? "active" : ""}`} type="button" key={item} aria-pressed={fuelFilter === item} onClick={() => setFuelFilter(item)}>{item}<span className="fuel-filter-count">{count}</span></button>; })}</div>
         <div className="fuel-filter-tabs transmission-filter-tabs" role="group" aria-label="Filter by transmission">{transmissionFilters.map((item) => { const count = item === "All transmissions" ? new Set(catalog.filter((car) => car.transmissionType).map((car) => `${car.name}:${car.transmissionType}`)).size : new Set(catalog.filter((car) => car.transmissionType === item).map((car) => `${car.name}:${car.transmissionType}`)).size; return <button className={`fuel-filter ${transmissionFilter === item ? "active" : ""}`} type="button" key={item} aria-pressed={transmissionFilter === item} onClick={() => setTransmissionFilter(item)}>{item}<span className="fuel-filter-count">{count}</span></button>; })}</div>
-        {!catalogLoaded ? <div className="vehicle-loading" role="status">Loading the demo fleet…</div> : shownVehicles.length > 0 ? <div className="vehicle-grid">{shownVehicles.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(vehicle.id)} onView={setSelectedVehicle} />)}</div> : <div className="empty-state"><span>⌕</span><h3>No rides found just yet</h3><p>Try another city or clear your filters to see the full fleet.</p><button className="text-link" type="button" onClick={() => { setQuery(""); setLocation(""); setCategory("All cars"); setFuelFilter("All fuels"); setTransmissionFilter("All transmissions"); }}>Clear filters <ArrowIcon /></button></div>}
+        {!catalogLoaded ? <div className="vehicle-loading" role="status">Loading the demo fleet…</div> : shownVehicles.length > 0 ? <div className="vehicle-grid">{shownVehicles.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} availabilityStatus={getAvailabilityStatus(vehicle.id)} onView={setSelectedVehicle} />)}</div> : <div className="empty-state"><span>⌕</span><h3>No rides found just yet</h3><p>Try another city or clear your filters to see the full fleet.</p><button className="text-link" type="button" onClick={() => { setQuery(""); setLocation(""); setCategory("All cars"); setFuelFilter("All fuels"); setTransmissionFilter("All transmissions"); }}>Clear filters <ArrowIcon /></button></div>}
         {diversifiedListings.length > fleetPageSize ? <nav className="fleet-pagination" aria-label="Homepage fleet pages">
           <p aria-live="polite">Showing <strong>{(currentFleetPage - 1) * fleetPageSize + 1}–{Math.min(currentFleetPage * fleetPageSize, diversifiedListings.length)}</strong> of <strong>{diversifiedListings.length}</strong> cars</p>
           <div className="fleet-pagination-controls">
@@ -697,7 +730,7 @@ export default function LandingPage() {
         </nav> : null}
       </section>
 
-      {selectedVehicle ? <VehicleDetailsModal vehicle={selectedVehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(selectedVehicle.id)} availabilityChecked={currentAvailableIds !== null} pickupDate={pickupDate} returnDate={returnDate} onClose={closeVehicleModal} /> : null}
+      {selectedVehicle ? <VehicleDetailsModal vehicle={selectedVehicle} availabilityStatus={getAvailabilityStatus(selectedVehicle.id)} pickupDate={pickupDate} returnDate={returnDate} onClose={closeVehicleModal} onRetryAvailability={retryAvailability} /> : null}
 
       <footer className="site-footer">
         <div className="footer-callout">

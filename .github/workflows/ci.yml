@@ -72,6 +72,10 @@ jobs:
         working-directory: frontend
         run: npm run test:search
 
+      - name: Test vehicle date availability states
+        working-directory: frontend
+        run: npm run test:availability
+
       - name: Build frontend
         working-directory: frontend
         run: npm run build

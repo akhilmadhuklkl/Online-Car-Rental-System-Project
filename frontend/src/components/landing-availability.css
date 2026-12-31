@@ -1,0 +1,6 @@
+.vehicle-availability-badge { position: absolute; z-index: 2; right: 12px; bottom: 12px; max-width: calc(100% - 24px); padding: 7px 10px; border: 1px solid #495747; border-radius: 999px; background: #0b100fe8; color: #c7d2c2; font-size: 8px; font-weight: 750; letter-spacing: .09em; }
+.vehicle-availability-badge.is-available { border-color: #83a94b; color: #c7ff75; }
+.vehicle-availability-badge.is-checking { color: #d5d8cf; }
+.vehicle-availability-badge.is-error { border-color: #8b5b4d; color: #ffc0ad; }
+.vehicle-detail-availability.available { color: #c4e7a0; }
+.vehicle-availability-retry { margin: 8px 0 0; border: 0; padding: 0; background: transparent; color: #c6ff71; font-size: 10px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

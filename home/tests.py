@@ -1,7 +1,7 @@
 import json
 import os
 import re
-from datetime import timedelta
+from datetime import date, datetime, timedelta, timezone as datetime_timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from CarRental.local_env import load_local_env
 from .assistant import _fleet_context
+from .api_views import _parse_rental_date_range
 from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, CustomerAccountDeletionRequest, CustomerFavorite, Location, Order
 
 
@@ -587,6 +588,37 @@ class PublicFleetApiTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["rentals"], [])
+
+
+class RentalDateBoundaryTests(SimpleTestCase):
+    def test_leap_day_and_calendar_year_crossing_are_counted_as_calendar_days(self):
+        with patch("home.api_views.timezone.localdate", return_value=date(2024, 2, 1)):
+            self.assertEqual(_parse_rental_date_range("2024-02-28", "2024-03-01"), (date(2024, 2, 28), date(2024, 3, 1)))
+            self.assertEqual((_parse_rental_date_range("2024-02-29", "2024-03-01")[1] - date(2024, 2, 29)).days, 1)
+            with self.assertRaises(ValueError):
+                _parse_rental_date_range("2023-02-29", "2023-03-01")
+        with patch("home.api_views.timezone.localdate", return_value=date(2024, 12, 1)):
+            self.assertEqual((_parse_rental_date_range("2024-12-31", "2025-01-01")[1] - date(2024, 12, 31)).days, 1)
+
+    def test_exact_365_day_limit_is_accepted_and_366_days_is_rejected(self):
+        with patch("home.api_views.timezone.localdate", return_value=date(2023, 1, 1)):
+            pickup, returned = _parse_rental_date_range("2023-01-01", "2024-01-01")
+            self.assertEqual((returned - pickup).days, 365)
+        with patch("home.api_views.timezone.localdate", return_value=date(2024, 1, 1)):
+            with self.assertRaisesRegex(ValueError, "1 to 365 days"):
+                _parse_rental_date_range("2024-01-01", "2025-01-01")
+
+    def test_pickup_today_uses_the_active_local_timezone_date(self):
+        instant = datetime(2027, 1, 1, 1, 0, tzinfo=datetime_timezone.utc)
+        with patch("django.utils.timezone.now", return_value=instant):
+            with timezone.override("Pacific/Kiritimati"):
+                self.assertEqual(timezone.localdate(), date(2027, 1, 1))
+                self.assertEqual(_parse_rental_date_range("2027-01-01", "2027-01-02")[0], date(2027, 1, 1))
+                with self.assertRaisesRegex(ValueError, "cannot be in the past"):
+                    _parse_rental_date_range("2026-12-31", "2027-01-02")
+            with timezone.override("America/Los_Angeles"):
+                self.assertEqual(timezone.localdate(), date(2026, 12, 31))
+                self.assertEqual(_parse_rental_date_range("2026-12-31", "2027-01-02")[0], date(2026, 12, 31))
 
 
 class CustomerAccessApiTests(TestCase):

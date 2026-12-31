@@ -23,3 +23,32 @@ test("rejects rental ranges longer than 365 days and provides a clear message", 
   assert.equal(result.reason, "duration");
   assert.match(rentalDateError(result), /1 to 365 days/);
 });
+
+test("counts across leap days and year boundaries using calendar days", () => {
+  assert.deepEqual(validateRentalDates("2024-02-28", "2024-03-01", "2024-02-01"), { valid: true, days: 2 });
+  assert.deepEqual(validateRentalDates("2024-02-29", "2024-03-01", "2024-02-01"), { valid: true, days: 1 });
+  assert.deepEqual(validateRentalDates("2024-12-31", "2025-01-01", "2024-12-01"), { valid: true, days: 1 });
+  assert.equal(validateRentalDates("2023-02-29", "2023-03-01", "2023-02-01").reason, "invalid");
+});
+
+test("allows exactly 365 days and rejects 366 days across a leap year", () => {
+  assert.deepEqual(validateRentalDates("2023-01-01", "2024-01-01", "2023-01-01"), { valid: true, days: 365 });
+  assert.equal(validateRentalDates("2024-01-01", "2025-01-01", "2024-01-01").reason, "duration");
+});
+
+test("date-only validation produces the same duration in multiple process timezones", () => {
+  const originalTimezone = process.env.TZ;
+  try {
+    for (const zone of ["UTC", "America/Los_Angeles", "Pacific/Kiritimati"]) {
+      process.env.TZ = zone;
+      assert.deepEqual(validateRentalDates("2024-03-09", "2024-03-11", "2024-03-01"), { valid: true, days: 2 }, zone);
+    }
+  } finally {
+    if (originalTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimezone;
+  }
+});
+
+test("supports four-digit years below 100 without JavaScript's Date.UTC year adjustment", () => {
+  assert.deepEqual(validateRentalDates("0099-12-31", "0100-01-01", "0099-01-01"), { valid: true, days: 1 });
+});

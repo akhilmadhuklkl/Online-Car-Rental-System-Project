@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { getFleetStudioVisual } from "@/lib/fleet-visuals";
+import { customerPhoneError, normalizeCustomerPhone } from "@/lib/customer-phone";
 import "./customer-profile.css";
 
 type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null };
@@ -506,6 +507,12 @@ export default function CustomerBookings() {
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const normalizedPhone = normalizeCustomerPhone(phone);
+    if (!normalizedPhone) {
+      setProfileError(customerPhoneError);
+      setProfileMessage("");
+      return;
+    }
     setProfileSaving(true);
     setProfileMessage("");
     setProfileError("");
@@ -513,7 +520,7 @@ export default function CustomerBookings() {
       const result = await request("/api/customer/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone, city: preferredCity }),
+        body: JSON.stringify({ name, phone: normalizedPhone, city: preferredCity }),
       });
       setName(result.customer.name);
       setEmail(result.customer.email);
@@ -561,7 +568,7 @@ export default function CustomerBookings() {
         {profileError ? <p className="customer-profile-feedback is-error" role="alert">{profileError}</p> : null}
         {profileOpen ? <form id="customer-profile-form" className="customer-profile-form" onSubmit={(event) => void saveProfile(event)}>
           <label>Full name<input name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={150} required /></label>
-          <label>Phone number<input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={24} required aria-describedby="customer-profile-phone-help" /><small id="customer-profile-phone-help">Use your 10-digit Indian mobile number. Spaces and hyphens are removed when saved.</small></label>
+          <label>Phone number<input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={24} required aria-describedby="customer-profile-phone-help" /><small id="customer-profile-phone-help">Use 10 digits. Spaces and hyphens are removed when saved.</small></label>
           <label>Preferred city<input name="city" autoComplete="address-level2" value={preferredCity} onChange={(event) => setPreferredCity(event.target.value)} maxLength={50} required /></label>
           <p className="customer-profile-email"><span>Email address</span><strong>{email}</strong><small>Your sign-in email can’t be changed here.</small></p>
           <div className="customer-profile-actions"><button type="button" className="customer-profile-cancel" onClick={() => setProfileOpen(false)} disabled={profileSaving}>Cancel</button><button type="submit" className="customer-profile-save" disabled={profileSaving}>{profileSaving ? "Saving…" : "Save changes"}<span aria-hidden="true">↗</span></button></div>

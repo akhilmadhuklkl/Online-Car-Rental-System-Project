@@ -27,6 +27,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, Location, Order
+from .customer_validation import CUSTOMER_PHONE_ERROR, normalize_customer_phone
 from .assistant import MAX_MESSAGE_CHARS, contains_contact_details, generate_reply
 
 logger = logging.getLogger(__name__)
@@ -441,7 +442,7 @@ def customer_signup_api(request):
         return JsonResponse({"error": "Enter valid account details."}, status=400)
     name = str(data.get("name", "")).strip()
     email = str(data.get("email", "")).strip().lower()
-    phone = "".join(char for char in str(data.get("phone", "")) if char.isdigit())
+    phone = normalize_customer_phone(data.get("phone"))
     city = strip_tags(str(data.get("city", ""))).strip()
     password = str(data.get("password", ""))
     if not name or len(name) > 150 or not city or len(city) > 50:
@@ -452,8 +453,8 @@ def customer_signup_api(request):
         return JsonResponse({"error": "Enter a valid email address."}, status=400)
     if len(email) > 150:
         return JsonResponse({"error": "Email address must be 150 characters or fewer."}, status=400)
-    if len(phone) != 10:
-        return JsonResponse({"error": "Enter a 10-digit phone number."}, status=400)
+    if phone is None:
+        return JsonResponse({"error": CUSTOMER_PHONE_ERROR}, status=400)
     if User.objects.filter(email__iexact=email).exists() or User.objects.filter(username__iexact=email).exists():
         return JsonResponse({"error": "An account with that email already exists. Sign in instead."}, status=409)
     first_name, _, last_name = name.partition(" ")
@@ -677,12 +678,12 @@ def update_customer_profile(request, customer):
         return JsonResponse({"error": "Enter valid profile details."}, status=400)
 
     name = " ".join(strip_tags(str(data.get("name", ""))).split())
-    phone = "".join(char for char in str(data.get("phone", "")) if char.isdigit())
+    phone = normalize_customer_phone(data.get("phone"))
     city = " ".join(strip_tags(str(data.get("city", ""))).split())
     if not name or len(name) > 150:
         return JsonResponse({"error": "Enter your name using 1 to 150 characters."}, status=400)
-    if len(phone) != 10:
-        return JsonResponse({"error": "Enter a valid 10-digit phone number."}, status=400)
+    if phone is None:
+        return JsonResponse({"error": CUSTOMER_PHONE_ERROR}, status=400)
     if not city or len(city) > 50:
         return JsonResponse({"error": "Enter your preferred city using 1 to 50 characters."}, status=400)
 

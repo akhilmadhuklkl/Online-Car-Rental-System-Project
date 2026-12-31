@@ -4,6 +4,7 @@ from django.contrib.auth.models import User
 from . models import *
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
+from .customer_validation import CUSTOMER_PHONE_ERROR, normalize_customer_phone
 
 def index(request):
     cars = Car.objects.all()
@@ -19,8 +20,11 @@ def customer_signup(request):
         last_name = request.POST['last_name']
         password1 = request.POST['password1']
         password2 = request.POST['password2']
-        phone = request.POST['phone']
+        phone = normalize_customer_phone(request.POST.get('phone'))
         city = request.POST['city']
+
+        if phone is None:
+            return render(request, "customer_signup.html", {"phone_error": CUSTOMER_PHONE_ERROR})
 
         if password1 != password2:
             return redirect("/customer_signup")

@@ -26,7 +26,9 @@
       <input type="text" placeholder="Enter Email" name="email" required>
 
       <!-- <label><b>CONTACT NUMBER</b></label> -->
-      <input type="text" placeholder="Enter Contact Number" name="phone" required>
+      <input type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="24" placeholder="10-digit mobile number" name="phone" required>
+      <small>Enter 10 digits. Spaces and hyphens are allowed.</small>
+      {% if phone_error %}<p role="alert" style="color:#ffd2c8">{{ phone_error }}</p>{% endif %}
 
       <!-- <label><b>CITY</b></label> -->
       <input type="text" placeholder="Enter City" name="city" required>

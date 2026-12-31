@@ -447,6 +447,31 @@ class PublicFleetApiTests(TestCase):
 
 
 class CustomerAccessApiTests(TestCase):
+    def test_legacy_customer_signup_uses_the_same_phone_format_rule(self):
+        base_data = {
+            "username": "legacy-phone-customer",
+            "email": "legacy-phone@example.test",
+            "first_name": "Legacy",
+            "last_name": "Customer",
+            "password1": "CustomerPass!842",
+            "password2": "CustomerPass!842",
+            "city": "Kochi",
+        }
+        invalid_response = self.client.post(
+            reverse("customer_signup"),
+            data={**base_data, "phone": "98765abc43210"},
+        )
+        self.assertEqual(invalid_response.status_code, 200)
+        self.assertContains(invalid_response, "Enter a valid 10-digit Indian mobile number")
+        self.assertFalse(User.objects.filter(username=base_data["username"]).exists())
+
+        accepted_response = self.client.post(
+            reverse("customer_signup"),
+            data={**base_data, "phone": "98765-43210"},
+        )
+        self.assertEqual(accepted_response.status_code, 200)
+        self.assertEqual(Customer.objects.get(user__username=base_data["username"]).phone, "9876543210")
+
     def test_customer_can_update_profile_and_phone_is_normalized(self):
         location = Location.objects.create(city="Kochi")
         customer_user = User.objects.create_user(
@@ -501,7 +526,10 @@ class CustomerAccessApiTests(TestCase):
 
         for details, expected_message in (
             ({"name": "", "phone": "9876543210", "city": "Kochi"}, "Enter your name"),
-            ({"name": "Valid Name", "phone": "123", "city": "Kochi"}, "10-digit phone"),
+            ({"name": "Valid Name", "phone": "123", "city": "Kochi"}, "10-digit"),
+            ({"name": "Valid Name", "phone": "98765abc43210", "city": "Kochi"}, "10-digit"),
+            ({"name": "Valid Name", "phone": "1234567890", "city": "Kochi"}, "10-digit"),
+            ({"name": "Valid Name", "phone": "+91 9876543210", "city": "Kochi"}, "10-digit"),
             ({"name": "Valid Name", "phone": "9876543210", "city": ""}, "preferred city"),
         ):
             response = self.client.patch(url, data=json.dumps(details), content_type="application/json")
@@ -891,7 +919,7 @@ class CustomerAccessApiTests(TestCase):
         signup_data = {
             "name": "Sign-up Test",
             "email": "signup-customer@example.test",
-            "phone": "9876543210",
+            "phone": "98765 43210",
             "city": "Kochi",
             "password": "CustomerPass!842",
         }
@@ -907,6 +935,28 @@ class CustomerAccessApiTests(TestCase):
         self.assertEqual(created_response.status_code, 201)
         self.assertEqual(duplicate_response.status_code, 409)
         self.assertEqual(Customer.objects.filter(user__email__iexact=signup_data["email"]).count(), 1)
+        self.assertEqual(Customer.objects.get(user__email__iexact=signup_data["email"]).phone, "9876543210")
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        DEFAULT_FROM_EMAIL="notifications@rove.test",
+        ROVE_FRONTEND_URL="http://localhost:3000",
+    )
+    def test_customer_signup_rejects_phone_letters_and_country_code_instead_of_silently_stripping(self):
+        base_data = {
+            "name": "Phone Format Test",
+            "city": "Kochi",
+            "password": "CustomerPass!842",
+        }
+        for index, phone in enumerate(("98765abc43210", "+91 9876543210")):
+            response = self.client.post(
+                reverse("api_customer_signup"),
+                data=json.dumps({**base_data, "email": f"phone-invalid-{index}@example.test", "phone": phone}),
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("10-digit Indian mobile number", response.json()["error"])
+        self.assertFalse(User.objects.filter(email__startswith="phone-invalid-").exists())
 
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",

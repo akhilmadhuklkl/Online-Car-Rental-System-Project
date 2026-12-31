@@ -36,7 +36,7 @@ Create a customer account through the customer sign-up page. To add a local deal
 
 ## Portfolio notes
 
-The fleet data is illustrative sample content. Booking records, customer accounts, and dealer changes stay in the local SQLite database. The email backend is the Django console backend unless SMTP settings are added explicitly, so the demo does not send real email by default.
+The fleet data is illustrative sample content. Booking records, customer accounts, and dealer changes stay in the local SQLite database. The email backend is the Django console backend unless SMTP settings are added explicitly, so the demo does not send real email by default. The demo does not collect driving-licence or government-ID uploads. See the [licence upload decision](docs/CUSTOMER_LICENCE_UPLOAD_DECISION.md) for the rationale and the conditions to revisit before a real rental service.
 
 The Django app and Next.js frontend can be explored independently. The original server-rendered Django pages remain available through the Django routes, while the primary Rove experience is served by Next.js.
 

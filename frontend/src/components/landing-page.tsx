@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import RoveAssistant from "./rove-assistant";
 import VehicleImage, { VehicleStudioImage } from "./vehicle-image";
 import { getFleetStudioVisual } from "@/lib/fleet-visuals";
-import { fleetSearchMatches } from "@/lib/fleet-search";
+import { matchesLandingFleetFilters } from "@/lib/fleet-filters";
+import { paginateFleet } from "@/lib/fleet-pagination";
 import { canProceedWithVehicleBooking, getVehicleAvailabilityStatus, type VehicleAvailabilityStatus } from "@/lib/vehicle-availability";
 import { DEALER_RENTAL_TERMS_NOTE, DEMO_RENTAL_TERMS, DEMO_RENTAL_TERMS_NOTE } from "@/lib/rental-terms";
 import "./landing-availability.css";
@@ -656,13 +657,16 @@ export default function LandingPage() {
     setAvailabilityRetryToken((token) => token + 1);
   };
 
-  const matchingListings = useMemo(() => catalog.filter((vehicle) => {
-    const matchesCategory = category === "All cars" || vehicle.category === category;
-    const matchesFuel = fuelFilter === "All fuels" || vehicle.fuelType?.toLowerCase() === fuelFilter.toLowerCase();
-    const matchesTransmission = transmissionFilter === "All transmissions" || vehicle.transmissionType === transmissionFilter;
-    const searchable = [vehicle.name, vehicle.category, vehicle.location, vehicle.fuelType, vehicle.transmissionType, vehicle.modelYear, vehicle.seats, vehicle.paintColor];
-    return matchesCategory && matchesFuel && matchesTransmission && fleetSearchMatches(searchable, query) && fleetSearchMatches([vehicle.location], location);
-  }), [catalog, category, fuelFilter, location, query, transmissionFilter]);
+  const matchingListings = useMemo(() => catalog.filter((vehicle) => matchesLandingFleetFilters(vehicle, {
+    query,
+    location,
+    category,
+    allCategory: "All cars",
+    fuel: fuelFilter,
+    allFuels: "All fuels",
+    transmission: transmissionFilter,
+    allTransmissions: "All transmissions",
+  })), [catalog, category, fuelFilter, location, query, transmissionFilter]);
   const fleetFilterKey = `${category}|${fuelFilter}|${transmissionFilter}|${location}|${query}`;
   const fleetPage = fleetPageState.key === fleetFilterKey ? fleetPageState.page : 1;
   const diversifiedListings = useMemo(() => {
@@ -678,11 +682,12 @@ export default function LandingPage() {
     return diversified;
   }, [matchingListings]);
   const fleetPageSize = 12;
-  const fleetPageCount = Math.max(1, Math.ceil(diversifiedListings.length / fleetPageSize));
-  const currentFleetPage = Math.min(fleetPage, fleetPageCount);
-  const pageWindowStart = Math.max(1, Math.min(currentFleetPage - 2, fleetPageCount - 4));
-  const visiblePageNumbers = Array.from({ length: Math.min(5, fleetPageCount) }, (_, index) => pageWindowStart + index);
-  const shownVehicles = diversifiedListings.slice((currentFleetPage - 1) * fleetPageSize, currentFleetPage * fleetPageSize);
+  const fleetPagination = paginateFleet(diversifiedListings, fleetPage, fleetPageSize);
+  const fleetPageCount = fleetPagination.pageCount;
+  const currentFleetPage = fleetPagination.page;
+  const pageWindowStart = fleetPagination.pageWindowStart;
+  const visiblePageNumbers = fleetPagination.pageNumbers;
+  const shownVehicles = fleetPagination.items;
   const fleetMetrics = useMemo(() => [
     { value: catalog.length, label: "demo cars across cities" },
     { value: new Set(catalog.map((car) => `${car.name.toLowerCase()}|${car.fuelType?.toLowerCase() ?? "unknown"}|${car.modelYear ?? ""}`)).size, label: "vehicle variants" },

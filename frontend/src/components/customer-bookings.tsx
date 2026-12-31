@@ -7,7 +7,8 @@ import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 import { customerPhoneError, normalizeCustomerPhone } from "@/lib/customer-phone";
 import CustomerDataNotice from "@/components/customer-data-notice";
 import VehicleImage, { VehicleStudioImage } from "@/components/vehicle-image";
-import { fleetSearchMatches } from "@/lib/fleet-search";
+import { matchesCustomerFleetFilters } from "@/lib/fleet-filters";
+import { paginateFleet } from "@/lib/fleet-pagination";
 import { sortFleetCars, type FleetSortOrder } from "@/lib/fleet-sort";
 import { toggleComparedCar } from "@/lib/fleet-comparison";
 import { DEALER_RENTAL_TERMS_NOTE, DEMO_RENTAL_TERMS, DEMO_RENTAL_TERMS_NOTE } from "@/lib/rental-terms";
@@ -537,23 +538,29 @@ export default function CustomerBookings() {
   const cityOptions = [...new Set(cars.map((car) => car.city).filter(Boolean))].sort((left, right) => left.localeCompare(right));
   const vehicleCategories = ["Compact", "Sedan", "SUV", "Premium"];
   const transmissionOptions = ["Manual", "AMT", "Automatic", "CVT", "DCT", "e-CVT", "Single-speed"].filter((transmission) => cars.some((car) => car.transmission_type === transmission));
-  const filteredCars = sortFleetCars(cars.filter((car) => {
-    const searchMatch = fleetSearchMatches([car.name, car.city, car.fuel_type, car.transmission_type, car.model_year, car.capacity, car.paint_color], carSearch);
-    const categoryMatch = categoryFilter === "all" || getCustomerVehicleCategory(car.name) === categoryFilter;
-    const transmissionMatch = transmissionFilter === "all" || car.transmission_type === transmissionFilter;
-    const fuelMatch = fuelFilter === "all" || (car.fuel_type ?? "").toLowerCase() === fuelFilter;
-    const cityMatch = cityFilter === "all" || car.city === cityFilter;
-    const seats = Number.parseInt(car.capacity, 10) || 0;
-    const seatMatch = seatFilter === "all" || (seatFilter === "7+" ? seats >= 7 : seats === Number(seatFilter));
-    const dailyRate = Number(car.rent) || 0;
-    const priceMatch = priceFilter === "all" || (priceFilter === "under-2500" ? dailyRate < 2500 : priceFilter === "2500-4500" ? dailyRate >= 2500 && dailyRate <= 4500 : dailyRate > 4500);
-    return searchMatch && categoryMatch && transmissionMatch && fuelMatch && cityMatch && seatMatch && priceMatch && (!favoritesOnly || favoriteIds.has(car.id));
-  }), sortOrder);
+  const filteredCars = sortFleetCars(cars.filter((car) => matchesCustomerFleetFilters({ ...car, category: getCustomerVehicleCategory(car.name) }, {
+    query: carSearch,
+    category: categoryFilter,
+    allCategories: "all",
+    transmission: transmissionFilter,
+    allTransmissions: "all",
+    fuel: fuelFilter,
+    allFuels: "all",
+    city: cityFilter,
+    allCities: "all",
+    seats: seatFilter,
+    allSeats: "all",
+    price: priceFilter,
+    allPrices: "all",
+    favoritesOnly,
+    favoriteIds,
+  })), sortOrder);
   const carsPerPage = 9;
-  const totalCarPages = Math.max(1, Math.ceil(filteredCars.length / carsPerPage));
-  const visibleCars = filteredCars.slice((carPage - 1) * carsPerPage, carPage * carsPerPage);
-  const firstVisibleCar = filteredCars.length ? (carPage - 1) * carsPerPage + 1 : 0;
-  const lastVisibleCar = Math.min(carPage * carsPerPage, filteredCars.length);
+  const carPagination = paginateFleet(filteredCars, carPage, carsPerPage, 1);
+  const totalCarPages = carPagination.pageCount;
+  const visibleCars = carPagination.items;
+  const firstVisibleCar = filteredCars.length ? carPagination.startIndex + 1 : 0;
+  const lastVisibleCar = carPagination.endIndex;
   const favoriteCount = favoriteIds.size;
   const days = rentalDaysBetween(pickupDate, returnDate);
   const availabilityKey = pickupDate && returnDate && days > 0 && days <= 365 && pickupDate >= today ? `${pickupDate}/${returnDate}` : "";
@@ -807,7 +814,7 @@ export default function CustomerBookings() {
                 return <article className={`customer-car-card ${isSelected ? "is-selected" : ""} ${isBooked ? "is-booked" : ""}`} key={car.id}>
                   <div className={`customer-car-card-image ${studio ? "has-studio-render" : ""}`}>
                     {studio ? <VehicleStudioImage src={studio.image} position={studio.position} vehicleName={car.name} alt={`${car.name}, illustrative studio render`} className="customer-car-card-studio" /> : <VehicleImage src={car.image} vehicleName={car.name} alt={`${car.name} rental car`} sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" unoptimized={car.image.startsWith("http")} />}
-                    <span className="customer-car-card-image-index">{String((carPage - 1) * carsPerPage + index + 1).padStart(3, "0")}</span>
+                    <span className="customer-car-card-image-index">{String(carPagination.startIndex + index + 1).padStart(3, "0")}</span>
                     {isBooked ? <span className="customer-car-booked-label" role="status">BOOKED</span> : null}
                     <span className={`vehicle-source-badge vehicle-source-badge-card ${car.is_demo ? "is-sample" : "is-dealer"}`}>{car.is_demo ? "Sample listing" : "Dealer listing"}</span>
                     <button className={`customer-favorite-toggle ${favoriteIds.has(car.id) ? "is-saved" : ""}`} type="button" aria-label={`${favoriteIds.has(car.id) ? "Remove" : "Save"} ${car.name} ${favoriteIds.has(car.id) ? "from" : "to"} favourites`} aria-pressed={favoriteIds.has(car.id)} disabled={favoritePendingIds.has(car.id)} onClick={() => void toggleFavorite(car)}>
@@ -828,7 +835,7 @@ export default function CustomerBookings() {
                   </div>
                 </article>;
               })}</div> : <div className="customer-car-empty"><span aria-hidden="true">⌕</span><strong>{favoritesOnly && !favoriteCount ? "You have no saved cars yet." : favoritesOnly ? "No saved cars match these filters." : "No cars match these filters."}</strong><p>{favoritesOnly ? "Save a car with the heart button and it will be easy to find here." : "Try another category, transmission, city, fuel type, or daily budget."}</p><button type="button" onClick={() => { if (favoritesOnly) setFavoritesOnly(false); setCarSearch(""); setCategoryFilter("all"); setTransmissionFilter("all"); setFuelFilter("all"); setCityFilter("all"); setSeatFilter("all"); setPriceFilter("all"); setSortOrder("featured"); setSelectedId(""); setCarPage(1); }}>{favoritesOnly ? "Show all cars" : "Clear all filters"}</button></div>}
-              {filteredCars.length > carsPerPage ? <nav className="customer-car-pagination" aria-label="Fleet pages"><button type="button" disabled={carPage === 1} onClick={() => setCarPage((page) => Math.max(1, page - 1))}>← Previous</button><span>Page <strong>{carPage}</strong> of {totalCarPages}</span><button type="button" disabled={carPage === totalCarPages} onClick={() => setCarPage((page) => Math.min(totalCarPages, page + 1))}>Next →</button></nav> : null}
+              {filteredCars.length > carsPerPage ? <nav className="customer-car-pagination" aria-label="Fleet pages"><button type="button" disabled={carPagination.page === 1} onClick={() => setCarPage(carPagination.page - 1)}>← Previous</button><span>Page <strong>{carPagination.page}</strong> of {totalCarPages}</span><button type="button" disabled={carPagination.page === totalCarPages} onClick={() => setCarPage(carPagination.page + 1)}>Next →</button></nav> : null}
             </div>
             <div className="customer-booking-dates">
               <label>Pick-up date<input type="date" value={pickupDate} min={today} onChange={(event) => { const value = event.target.value; setPickupDate(value); if (!returnDate || returnDate <= value) setReturnDate(value ? shiftDate(value, 1) : ""); setAvailableForDates(null); setAvailabilityCheckErrorKey(""); setReviewing(false); }} required /></label>

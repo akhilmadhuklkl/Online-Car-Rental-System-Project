@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.conf import settings
 from django.core.cache import cache
 from django.test import Client, TestCase
 from django.urls import reverse
@@ -543,6 +544,97 @@ class CustomerAccessApiTests(TestCase):
         )
         self.assertEqual(login_response.status_code, 200)
         self.assertTrue(self.client.get(reverse("api_customer_session")).json()["authenticated"])
+
+    def test_customer_session_restores_from_a_new_client_with_session_cookie(self):
+        location = Location.objects.create(city="Kochi")
+        customer_user = User.objects.create_user(
+            username="session-customer@example.test",
+            email="session-customer@example.test",
+            password="CustomerPass!842",
+        )
+        Customer.objects.create(user=customer_user, phone="9876543210", location=location, type="Customer")
+
+        login_response = self.client.post(
+            reverse("api_customer_login"),
+            data=json.dumps({"identity": customer_user.email, "password": "CustomerPass!842"}),
+            content_type="application/json",
+        )
+        self.assertEqual(login_response.status_code, 200)
+
+        restored_client = Client()
+        restored_client.cookies[settings.SESSION_COOKIE_NAME] = self.client.cookies[settings.SESSION_COOKIE_NAME].value
+        restored_session = restored_client.get(reverse("api_customer_session"))
+
+        self.assertEqual(restored_session.status_code, 200)
+        self.assertTrue(restored_session.json()["authenticated"])
+        self.assertEqual(restored_session.json()["customer"]["email"], customer_user.email)
+
+    def test_customer_login_is_case_insensitive_and_rejects_dealer_accounts(self):
+        location = Location.objects.create(city="Kochi")
+        customer_user = User.objects.create_user(
+            username="login-customer@example.test",
+            email="login-customer@example.test",
+            password="CustomerPass!842",
+        )
+        Customer.objects.create(user=customer_user, phone="9876543210", location=location, type="Customer")
+
+        login_response = self.client.post(
+            reverse("api_customer_login"),
+            data=json.dumps({"identity": "LOGIN-CUSTOMER@EXAMPLE.TEST", "password": "CustomerPass!842"}),
+            content_type="application/json",
+        )
+        self.assertEqual(login_response.status_code, 200)
+        self.assertTrue(self.client.get(reverse("api_customer_session")).json()["authenticated"])
+
+        self.client.post(reverse("api_customer_logout"))
+        dealer_user = User.objects.create_user(
+            username="login-dealer@example.test",
+            email="login-dealer@example.test",
+            password="DealerPass!842",
+        )
+        CarDealer.objects.create(car_dealer=dealer_user, phone="9876543211", location=location)
+        dealer_as_customer = self.client.post(
+            reverse("api_customer_login"),
+            data=json.dumps({"identity": dealer_user.email, "password": "DealerPass!842"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(dealer_as_customer.status_code, 401)
+        self.assertFalse(self.client.get(reverse("api_customer_session")).json()["authenticated"])
+
+    def test_customer_signup_validates_server_side_and_rejects_duplicate_email(self):
+        invalid_response = self.client.post(
+            reverse("api_customer_signup"),
+            data=json.dumps({
+                "name": "Sign-up Test",
+                "email": "not-an-email",
+                "phone": "9876543210",
+                "city": "Kochi",
+                "password": "CustomerPass!842",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(invalid_response.status_code, 400)
+
+        signup_data = {
+            "name": "Sign-up Test",
+            "email": "signup-customer@example.test",
+            "phone": "9876543210",
+            "city": "Kochi",
+            "password": "CustomerPass!842",
+        }
+        created_response = self.client.post(
+            reverse("api_customer_signup"), data=json.dumps(signup_data), content_type="application/json"
+        )
+        duplicate_response = self.client.post(
+            reverse("api_customer_signup"),
+            data=json.dumps({**signup_data, "email": signup_data["email"].upper()}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(created_response.status_code, 201)
+        self.assertEqual(duplicate_response.status_code, 409)
+        self.assertEqual(Customer.objects.filter(user__email__iexact=signup_data["email"]).count(), 1)
 
     def test_customer_can_book_and_cancel_a_car(self):
         dealer_location = Location.objects.create(city="Kochi")

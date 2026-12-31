@@ -31,11 +31,38 @@
 .customer-profile-feedback { margin: 15px 0 0; padding: 10px 12px; border: 1px solid #364238; font-size: 10px; line-height: 1.5; }
 .customer-profile-feedback.is-success { border-color: #536a37; color: #c9ed9e; }
 .customer-profile-feedback.is-error { border-color: #70433b; color: #efb4a8; }
+.customer-account-deletion { display: grid; gap: 12px; margin-top: 18px; padding: 16px; border: 1px solid #3b332d; background: linear-gradient(110deg, #151310, #0d110e 68%); }
+.customer-account-deletion-copy h3 { margin: 5px 0 0; color: #e8ede5; font-size: 14px; letter-spacing: -.025em; }
+.customer-account-deletion-copy > p:last-child { max-width: 620px; margin: 6px 0 0; color: #a69e91; font-size: 9px; line-height: 1.55; }
+.customer-deletion-status { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 11px 12px; border: 1px solid #354137; background: #0a0e0b; }
+.customer-deletion-status.is-pending { border-color: #5a6936; }
+.customer-deletion-status-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #99a393; }
+.is-pending .customer-deletion-status-dot { background: var(--customer-lime); box-shadow: 0 0 10px #b8ff3666; }
+.customer-deletion-status > div:not(.customer-deletion-withdraw-confirm) { display: grid; gap: 4px; min-width: 0; }
+.customer-deletion-status strong { color: #dce6d8; font-size: 10px; }
+.customer-deletion-status small { color: #8e9a8d; font-size: 8px; line-height: 1.45; }
+.customer-deletion-open, .customer-deletion-withdraw, .customer-deletion-withdraw-confirm button { flex: 0 0 auto; min-height: 32px; margin-left: auto; padding: 0 11px; border: 1px solid #4a593d; border-radius: 2px; background: #131a13; color: #baff49; font: inherit; font-size: 8px; font-weight: 700; cursor: pointer; }
+.customer-deletion-open:hover, .customer-deletion-withdraw:hover, .customer-deletion-withdraw-confirm button:hover { border-color: var(--customer-lime); background: #1a2516; }
+.customer-deletion-withdraw-confirm { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+.customer-deletion-withdraw-confirm span { color: #c8d1c5; font-size: 8px; }
+.customer-deletion-withdraw-confirm button { margin-left: 0; }
+.customer-deletion-withdraw-confirm button:last-child { border-color: #754a3d; color: #f0b7a6; }
+.customer-deletion-form { display: grid; grid-template-columns: minmax(180px, .7fr) minmax(0, 1.3fr); align-items: end; gap: 12px; padding-top: 12px; border-top: 1px solid #342f29; }
+.customer-deletion-form > label:first-child { display: flex; flex-direction: column; gap: 7px; color: #c9d2c6; font-size: 9px; font-weight: 700; }
+.customer-deletion-form input[type="password"] { width: 100%; min-height: 39px; padding: 0 11px; border: 1px solid #4a4137; border-radius: 2px; outline: none; background: #090d0a; color: #edf2eb; font: inherit; font-size: 11px; }
+.customer-deletion-form input[type="password"]:focus-visible { border-color: var(--customer-lime); box-shadow: 0 0 0 2px #b8ff3622; }
+.customer-deletion-consent { display: flex; align-items: flex-start; gap: 8px; color: #a9b2a5; font-size: 8px; line-height: 1.55; }
+.customer-deletion-consent input { margin: 2px 0 0; accent-color: var(--customer-lime); }
+.customer-deletion-form .customer-profile-actions { grid-column: 1 / -1; }
+.customer-deletion-submit { min-height: 39px; padding: 0 15px; border: 1px solid var(--customer-lime); border-radius: 3px; background: var(--customer-lime); color: #10150b; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.customer-deletion-submit:hover { background: #d0ff75; }
+.customer-deletion-submit:disabled, .customer-deletion-open:disabled, .customer-deletion-withdraw:disabled { cursor: wait; opacity: .6; }
 @media (max-width: 700px) {
   .customer-profile-summary { grid-template-columns: 1fr 1fr; }
   .customer-profile-summary > div:last-child { grid-column: 1 / -1; }
   .customer-profile-form { grid-template-columns: 1fr 1fr; }
   .customer-profile-email { grid-column: 1 / -1; }
+  .customer-deletion-form { grid-template-columns: 1fr; }
 }
 @media (max-width: 420px) {
   .customer-profile-heading { align-items: stretch; flex-direction: column; }
@@ -44,6 +71,10 @@
   .customer-profile-heading-actions button { flex: 1; padding-inline: 9px; }
   .customer-profile-toggle { flex: 0 0 auto; padding-inline: 10px; }
   .customer-profile-summary, .customer-profile-form { grid-template-columns: 1fr; }
+  .customer-deletion-status { align-items: flex-start; flex-wrap: wrap; }
+  .customer-deletion-open, .customer-deletion-withdraw, .customer-deletion-withdraw-confirm { margin: 4px 0 0 17px; }
+  .customer-deletion-withdraw-confirm { flex-wrap: wrap; }
+  .customer-deletion-withdraw-confirm span { width: 100%; }
   .customer-profile-summary > div:last-child, .customer-profile-email, .customer-profile-actions { grid-column: 1; }
   .customer-profile-actions { flex-direction: column-reverse; }
   .customer-profile-actions button { width: 100%; }

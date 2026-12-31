@@ -13,7 +13,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.conf import settings
 from django.core.cache import cache
 from django.core.mail import send_mail
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
@@ -26,7 +26,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, Location, Order
+from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, CustomerAccountDeletionRequest, Location, Order
 from .customer_validation import CUSTOMER_PHONE_ERROR, normalize_customer_phone
 from .assistant import MAX_MESSAGE_CHARS, contains_contact_details, generate_reply
 
@@ -717,6 +717,75 @@ def customer_data_export(request, customer):
     response["Content-Disposition"] = 'attachment; filename="rove-account-data.json"'
     response["Cache-Control"] = "private, no-store"
     return response
+
+
+def _customer_deletion_request_payload(deletion_request):
+    if deletion_request is None:
+        return None
+    return {
+        "id": deletion_request.pk,
+        "status": deletion_request.status,
+        "requested_at": deletion_request.requested_at.isoformat(),
+        "updated_at": deletion_request.updated_at.isoformat(),
+    }
+
+
+@_customer_required
+@require_http_methods(["GET", "POST", "DELETE"])
+def customer_account_deletion_request(request, customer):
+    if request.method == "GET":
+        latest_request = CustomerAccountDeletionRequest.objects.filter(user=customer.user).first()
+        response = JsonResponse({"request": _customer_deletion_request_payload(latest_request)})
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    if request.method == "DELETE":
+        with transaction.atomic():
+            deletion_request = CustomerAccountDeletionRequest.objects.select_for_update().filter(
+                user=customer.user, status="pending"
+            ).first()
+            if deletion_request is None:
+                return JsonResponse({"error": "There is no pending account-deletion request to withdraw."}, status=404)
+            deletion_request.status = "withdrawn"
+            deletion_request.save(update_fields=["status", "updated_at"])
+        return JsonResponse({
+            "ok": True,
+            "message": "Your account-deletion request was withdrawn. Your account remains active.",
+            "request": _customer_deletion_request_payload(deletion_request),
+        })
+
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Confirm the account-deletion request details."}, status=400)
+    if data.get("confirm") is not True:
+        return JsonResponse({"error": "Confirm that you understand this request does not delete your account immediately."}, status=400)
+    password = str(data.get("password", ""))
+    if not password or not customer.user.check_password(password):
+        return JsonResponse({"error": "Enter your current password to confirm this request."}, status=403)
+
+    try:
+        with transaction.atomic():
+            pending_request = CustomerAccountDeletionRequest.objects.select_for_update().filter(
+                user=customer.user, status="pending"
+            ).first()
+            if pending_request is not None:
+                return JsonResponse({
+                    "error": "You already have an account-deletion request awaiting owner review.",
+                    "request": _customer_deletion_request_payload(pending_request),
+                }, status=409)
+            deletion_request = CustomerAccountDeletionRequest.objects.create(user=customer.user)
+    except IntegrityError:
+        pending_request = CustomerAccountDeletionRequest.objects.filter(user=customer.user, status="pending").first()
+        return JsonResponse({
+            "error": "You already have an account-deletion request awaiting owner review.",
+            "request": _customer_deletion_request_payload(pending_request),
+        }, status=409)
+
+    return JsonResponse({
+        "ok": True,
+        "message": "Your request was sent for owner review. Your account and existing bookings remain active until it is handled.",
+        "request": _customer_deletion_request_payload(deletion_request),
+    }, status=201)
 
 
 @_customer_required

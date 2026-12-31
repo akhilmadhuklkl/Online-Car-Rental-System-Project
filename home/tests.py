@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from CarRental.local_env import load_local_env
 from .assistant import _fleet_context
-from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, Location, Order
+from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, CustomerAccountDeletionRequest, Location, Order
 
 
 class AssistantApiTests(TestCase):
@@ -447,6 +447,51 @@ class PublicFleetApiTests(TestCase):
 
 
 class CustomerAccessApiTests(TestCase):
+    def test_customer_can_request_review_and_withdraw_only_their_own_account_deletion_request(self):
+        location = Location.objects.create(city="Kochi")
+        owner_user = User.objects.create_user(
+            username="deletion-owner@example.test",
+            email="deletion-owner@example.test",
+            password="PrivateDeletePass!842",
+        )
+        Customer.objects.create(user=owner_user, phone="9876543210", location=location, type="Customer")
+        other_user = User.objects.create_user(username="deletion-other@example.test", password="OtherPass!842")
+        Customer.objects.create(user=other_user, phone="9876543211", location=location, type="Customer")
+        url = reverse("api_customer_account_deletion_request")
+
+        guest = Client()
+        self.assertEqual(guest.get(url).status_code, 401)
+        self.assertEqual(guest.post(url, data=json.dumps({"password": "x", "confirm": True}), content_type="application/json").status_code, 401)
+
+        self.client.force_login(owner_user)
+        wrong_password = self.client.post(url, data=json.dumps({"password": "wrong", "confirm": True}), content_type="application/json")
+        self.assertEqual(wrong_password.status_code, 403)
+        missing_acknowledgement = self.client.post(url, data=json.dumps({"password": "PrivateDeletePass!842", "confirm": False}), content_type="application/json")
+        self.assertEqual(missing_acknowledgement.status_code, 400)
+        submitted = self.client.post(url, data=json.dumps({"password": "PrivateDeletePass!842", "confirm": True}), content_type="application/json")
+        self.assertEqual(submitted.status_code, 201)
+        self.assertIn("remain active", submitted.json()["message"])
+        self.assertEqual(submitted.json()["request"]["status"], "pending")
+        self.assertNotIn("PrivateDeletePass!842", submitted.content.decode())
+        self.assertEqual(CustomerAccountDeletionRequest.objects.filter(user=owner_user, status="pending").count(), 1)
+
+        duplicate = self.client.post(url, data=json.dumps({"password": "PrivateDeletePass!842", "confirm": True}), content_type="application/json")
+        self.assertEqual(duplicate.status_code, 409)
+        status = self.client.get(url)
+        self.assertEqual(status.status_code, 200)
+        self.assertIn("no-store", status["Cache-Control"])
+        self.assertEqual(status.json()["request"]["id"], submitted.json()["request"]["id"])
+
+        self.client.force_login(other_user)
+        self.assertIsNone(self.client.get(url).json()["request"])
+        self.assertEqual(self.client.delete(url).status_code, 404)
+
+        self.client.force_login(owner_user)
+        withdrawn = self.client.delete(url)
+        self.assertEqual(withdrawn.status_code, 200)
+        self.assertEqual(withdrawn.json()["request"]["status"], "withdrawn")
+        self.assertEqual(CustomerAccountDeletionRequest.objects.get(user=owner_user).status, "withdrawn")
+
     def test_customer_data_export_is_private_and_only_contains_the_signed_in_customers_records(self):
         location = Location.objects.create(city="Kochi")
         dealer_user = User.objects.create_user(username="export-dealer@example.test")

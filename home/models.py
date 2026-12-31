@@ -49,6 +49,34 @@ class Customer(models.Model):
     def __str__(self):
         return str(self.user)
 
+
+class CustomerAccountDeletionRequest(models.Model):
+    STATUSES = [
+        ("pending", "Pending owner review"),
+        ("declined", "Declined"),
+        ("withdrawn", "Withdrawn by customer"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="account_deletion_requests")
+    status = models.CharField(max_length=10, choices=STATUSES, default="pending")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    staff_note = models.TextField(blank=True, max_length=1000)
+
+    class Meta:
+        ordering = ["-requested_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user"],
+                condition=models.Q(status="pending"),
+                name="one_pending_customer_deletion_per_user",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Account deletion request for {self.user} ({self.get_status_display()})"
+
+
 class Order(models.Model):
     RESCHEDULE_STATUSES = [
         ("", "No request"),

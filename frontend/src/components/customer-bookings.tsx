@@ -13,6 +13,7 @@ type AvailableCar = { id: number; name: string; city: string; capacity: string; 
 type BookingStatus = "upcoming" | "in_progress" | "return_due" | "completed" | "cancelled" | "dates_unavailable";
 type RescheduleHistoryItem = { id: number; pickup_date: string; return_date: string; proposed_total: string; status: "pending" | "approved" | "declined" | "cancelled"; response_note?: string; requested_at?: string | null; decided_at?: string | null };
 type BookingReview = { display_name: string; rating: number; comment: string };
+type AccountDeletionRequest = { id: number; status: "pending" | "declined" | "withdrawn"; requested_at: string; updated_at: string };
 type Booking = { id: number; car: string; city: string; days: string; pickup_date?: string | null; return_date?: string | null; cancelled_at?: string | null; rent: string; is_complete: boolean; is_cancelled?: boolean; status?: BookingStatus; image: string; requested_pickup_date?: string | null; requested_return_date?: string | null; reschedule_status?: "" | "pending" | "approved" | "declined"; requested_rent?: string | null; reschedule_history?: RescheduleHistoryItem[]; review?: BookingReview | null };
 
 function bookingStatus(booking: Booking): BookingStatus {
@@ -267,6 +268,15 @@ export default function CustomerBookings() {
   const [exportingAccountData, setExportingAccountData] = useState(false);
   const [profileMessage, setProfileMessage] = useState("");
   const [profileError, setProfileError] = useState("");
+  const [accountDeletionRequest, setAccountDeletionRequest] = useState<AccountDeletionRequest | null>(null);
+  const [deletionFormOpen, setDeletionFormOpen] = useState(false);
+  const [deletionPassword, setDeletionPassword] = useState("");
+  const [deletionAcknowledged, setDeletionAcknowledged] = useState(false);
+  const [deletionSubmitting, setDeletionSubmitting] = useState(false);
+  const [deletionError, setDeletionError] = useState("");
+  const [deletionMessage, setDeletionMessage] = useState("");
+  const [confirmDeletionWithdrawal, setConfirmDeletionWithdrawal] = useState(false);
+  const [deletionWithdrawalPending, setDeletionWithdrawalPending] = useState(false);
   const [cars, setCars] = useState<AvailableCar[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [carSearch, setCarSearch] = useState("");
@@ -329,17 +339,19 @@ export default function CustomerBookings() {
     setEmail(session.customer.email ?? "");
     setPhone(session.customer.phone ?? "");
     setPreferredCity(session.customer.city ?? "");
-    const [bookingResponse, carResponse] = await Promise.all([
+    const [bookingResponse, carResponse, deletionResponse] = await Promise.all([
       fetch("/api/backend-proxy/api/customer/bookings", { credentials: "same-origin", cache: "no-store" }),
       fetch("/api/backend-proxy/api/cars", { credentials: "same-origin", cache: "no-store" }),
+      fetch("/api/backend-proxy/api/customer/account-deletion-request", { credentials: "same-origin", cache: "no-store" }),
     ]);
-    const [bookingData, carData] = await Promise.all([bookingResponse.json(), carResponse.json()]);
+    const [bookingData, carData, deletionData] = await Promise.all([bookingResponse.json(), carResponse.json(), deletionResponse.json()]);
     if (bookingResponse.status === 401) {
       window.dispatchEvent(new Event("rove:customer-session-expired"));
       return;
     }
-    if (!bookingResponse.ok || !carResponse.ok) throw new Error("We could not load your account right now.");
+    if (!bookingResponse.ok || !carResponse.ok || !deletionResponse.ok) throw new Error("We could not load your account right now.");
     setBookings(bookingData.bookings);
+    setAccountDeletionRequest(deletionData.request ?? null);
     setCars((currentCars) => {
       const nextCars = carData.cars as AvailableCar[];
       const currentIds = currentCars.map((car) => car.id).sort((left, right) => left - right).join(",");
@@ -560,6 +572,44 @@ export default function CustomerBookings() {
     }
   }
 
+  async function submitAccountDeletionRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setDeletionSubmitting(true);
+    setDeletionError("");
+    setDeletionMessage("");
+    try {
+      const result = await request("/api/customer/account-deletion-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: deletionPassword, confirm: deletionAcknowledged }),
+      });
+      setAccountDeletionRequest(result.request as AccountDeletionRequest);
+      setDeletionMessage(result.message);
+      setDeletionPassword("");
+      setDeletionAcknowledged(false);
+      setDeletionFormOpen(false);
+    } catch (cause) {
+      setDeletionError(cause instanceof Error ? cause.message : "We could not send your request. Please try again.");
+    } finally {
+      setDeletionSubmitting(false);
+    }
+  }
+
+  async function withdrawAccountDeletionRequest() {
+    setDeletionWithdrawalPending(true);
+    setDeletionError("");
+    try {
+      const result = await request("/api/customer/account-deletion-request", { method: "DELETE" });
+      setAccountDeletionRequest(result.request as AccountDeletionRequest);
+      setDeletionMessage(result.message);
+      setConfirmDeletionWithdrawal(false);
+    } catch (cause) {
+      setDeletionError(cause instanceof Error ? cause.message : "We could not withdraw your request. Please try again.");
+    } finally {
+      setDeletionWithdrawalPending(false);
+    }
+  }
+
   if (loading) return <main className="customer-loading"><span className="dealer-spinner" /><p>Loading your journeys…</p></main>;
   const current = bookings.filter((booking) => bookingStatus(booking) !== "completed" && bookingStatus(booking) !== "cancelled");
   const past = bookings.filter((booking) => bookingStatus(booking) === "completed");
@@ -598,6 +648,13 @@ export default function CustomerBookings() {
           <p className="customer-profile-email"><span>Email address</span><strong>{email}</strong><small>Your sign-in email can’t be changed here.</small></p>
           <div className="customer-profile-actions"><button type="button" className="customer-profile-cancel" onClick={() => setProfileOpen(false)} disabled={profileSaving}>Cancel</button><button type="submit" className="customer-profile-save" disabled={profileSaving}>{profileSaving ? "Saving…" : "Save changes"}<span aria-hidden="true">↗</span></button></div>
         </form> : <div className="customer-profile-summary"><div><span>PHONE</span><strong>{phone || "Not added"}</strong></div><div><span>PREFERRED CITY</span><strong>{preferredCity || "Not added"}</strong></div><div><span>EMAIL</span><strong>{email}</strong></div></div>}
+        <div className="customer-account-deletion" aria-labelledby="customer-account-deletion-title">
+          <div className="customer-account-deletion-copy"><p className="customer-fleet-overline">ACCOUNT CONTROL</p><h3 id="customer-account-deletion-title">Request account deletion</h3><p>Send a request to the site owner for review. Your account and bookings remain active while the request is pending.</p></div>
+          {accountDeletionRequest?.status === "pending" ? <div className="customer-deletion-status is-pending"><span className="customer-deletion-status-dot" aria-hidden="true" /><div><strong>Awaiting owner review</strong><small>Requested <HistoryDateTime value={accountDeletionRequest.requested_at} />. Your account is still active.</small></div>{confirmDeletionWithdrawal ? <div className="customer-deletion-withdraw-confirm"><span>Withdraw this request?</span><button type="button" onClick={() => setConfirmDeletionWithdrawal(false)} disabled={deletionWithdrawalPending}>Keep it</button><button type="button" onClick={() => void withdrawAccountDeletionRequest()} disabled={deletionWithdrawalPending}>{deletionWithdrawalPending ? "Withdrawing…" : "Confirm withdrawal"}</button></div> : <button type="button" className="customer-deletion-withdraw" onClick={() => setConfirmDeletionWithdrawal(true)}>Withdraw request</button>}</div> : <div className="customer-deletion-status is-closed"><span className="customer-deletion-status-dot" aria-hidden="true" /><div><strong>{accountDeletionRequest?.status === "declined" ? "Request declined" : accountDeletionRequest?.status === "withdrawn" ? "Request withdrawn" : "No deletion request"}</strong><small>{accountDeletionRequest ? `Latest request · ${accountDeletionRequest.status}` : "No request has been sent for this account."}</small></div>{!deletionFormOpen ? <button type="button" className="customer-deletion-open" onClick={() => { setDeletionFormOpen(true); setDeletionError(""); setDeletionMessage(""); }}>Request review</button> : null}</div>}
+          {deletionMessage ? <p className="customer-profile-feedback is-success" role="status">{deletionMessage}</p> : null}
+          {deletionError ? <p className="customer-profile-feedback is-error" role="alert">{deletionError}</p> : null}
+          {deletionFormOpen ? <form className="customer-deletion-form" onSubmit={(event) => void submitAccountDeletionRequest(event)}><label>Current password<input type="password" autoComplete="current-password" value={deletionPassword} onChange={(event) => setDeletionPassword(event.target.value)} required /></label><label className="customer-deletion-consent"><input type="checkbox" checked={deletionAcknowledged} onChange={(event) => setDeletionAcknowledged(event.target.checked)} required /><span>I understand this sends a request for owner review. It does not immediately delete my account or cancel bookings.</span></label><div className="customer-profile-actions"><button type="button" className="customer-profile-cancel" onClick={() => { setDeletionFormOpen(false); setDeletionPassword(""); setDeletionAcknowledged(false); setDeletionError(""); }} disabled={deletionSubmitting}>Cancel</button><button type="submit" className="customer-deletion-submit" disabled={deletionSubmitting || !deletionPassword || !deletionAcknowledged}>{deletionSubmitting ? "Sending…" : "Send request for review"}</button></div></form> : null}
+        </div>
         <CustomerDataNotice />
       </section>
       {error ? <p className="dealer-banner dealer-banner-error" role="alert">{error}<button type="button" onClick={() => setError("")}>Dismiss</button></p> : null}

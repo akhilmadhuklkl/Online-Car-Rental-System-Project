@@ -18,6 +18,7 @@ urlpatterns = [
     path("api/customer/session", api_views.customer_session_api, name="api_customer_session"),
     path("api/customer/profile", api_views.update_customer_profile, name="api_customer_profile"),
     path("api/customer/data-export", api_views.customer_data_export, name="api_customer_data_export"),
+    path("api/customer/account-deletion-request", api_views.customer_account_deletion_request, name="api_customer_account_deletion_request"),
     path("api/customer/bookings", api_views.customer_bookings_api, name="api_customer_bookings"),
     path("api/customer/bookings/<int:order_id>/review", api_views.submit_customer_review, name="api_submit_customer_review"),
     path("api/customer/bookings/<int:order_id>/cancel", api_views.cancel_customer_booking, name="api_cancel_customer_booking"),

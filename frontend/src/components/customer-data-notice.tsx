@@ -9,7 +9,7 @@ export default function CustomerDataNotice() {
       <p><strong>Reviews.</strong> A review’s display name, rating, and comment appear publicly only when you choose to publish it and give consent.</p>
       <p><strong>Identity documents.</strong> This demo does not collect or store driving-licence or government-ID images.</p>
       <p><strong>Export.</strong> You can download a JSON copy of your profile and booking history from the account page.</p>
-      <p className="customer-data-notice-limit">This is a local portfolio demo. Account and booking records are stored in the app’s configured database. Self-service account deletion is not implemented yet, so avoid using real sensitive information.</p>
+      <p className="customer-data-notice-limit">This is a local portfolio demo. You can send an account-deletion request for owner review from this page. A request does not immediately delete your account or cancel existing bookings, and this demo does not perform instant self-service deletion. Avoid using real sensitive information.</p>
     </div>
   </details>;
 }

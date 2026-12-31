@@ -312,6 +312,63 @@ class PortfolioFleetCatalogTests(SimpleTestCase):
         self.assertEqual(len(set(model_identities)), len(models))
         self.assertSetEqual(expected_image_keys, image_keys)
 
+    def test_vehicle_names_fuel_types_cities_years_and_seats_are_valid(self):
+        catalog_path = Path(__file__).resolve().parent / "data" / "portfolio_fleet.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        allowed_fuel_types = {"Petrol", "Diesel", "CNG", "EV", "Hybrid"}
+        expected_cities = {
+            "Kochi", "Thiruvananthapuram", "Kozhikode", "Bengaluru", "Chennai",
+            "Hyderabad", "Mumbai", "Pune", "Delhi", "Jaipur",
+        }
+        current_year = timezone.localdate().year
+
+        self.assertSetEqual(set(catalog["cities"]), expected_cities)
+        for model in catalog["models"]:
+            slug, name, year, fuel_type, body_style, seats, _daily_rate, _image_key = model
+            with self.subTest(model=slug):
+                self.assertTrue(name.strip())
+                self.assertEqual(name, name.strip())
+                self.assertLessEqual(len(name), Car._meta.get_field("name").max_length)
+                self.assertIsInstance(year, int)
+                self.assertGreaterEqual(year, 1990)
+                self.assertLessEqual(year, current_year)
+                self.assertIn(fuel_type, allowed_fuel_types)
+                self.assertTrue(body_style.strip())
+                self.assertIsInstance(seats, int)
+                self.assertGreaterEqual(seats, 2)
+                self.assertLessEqual(seats, 9)
+
+
+class PortfolioFleetDatabaseTests(TestCase):
+    def test_seeded_demo_rows_match_the_validated_catalog_fields(self):
+        if not settings.PORTFOLIO_DEMO:
+            self.skipTest("The portfolio demo fleet is disabled in this environment.")
+
+        catalog_path = Path(__file__).resolve().parent / "data" / "portfolio_fleet.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        expected = {
+            f"{model[0]}:{city.lower().replace(' ', '-')}": {
+                "name": model[1],
+                "model_year": model[2],
+                "fuel_type": model[3],
+                "capacity": str(model[5]),
+                "city": city,
+            }
+            for model in catalog["models"]
+            for city in catalog["cities"]
+        }
+        cars = Car.objects.filter(is_demo=True).select_related("location")
+        self.assertEqual(cars.count(), 500)
+        for car in cars:
+            with self.subTest(seed_key=car.portfolio_seed_key):
+                expected_row = expected[car.portfolio_seed_key]
+                self.assertEqual(car.name, expected_row["name"])
+                self.assertEqual(car.model_year, expected_row["model_year"])
+                self.assertEqual(car.fuel_type, expected_row["fuel_type"])
+                self.assertEqual(car.capacity, expected_row["capacity"])
+                self.assertIsNotNone(car.location)
+                self.assertEqual(car.location.city, expected_row["city"])
+
 
 class AssistantFleetContextTests(TestCase):
     def test_city_and_fuel_preferences_return_only_matching_available_cars(self):

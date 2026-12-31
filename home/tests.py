@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.conf import settings
 from django.core.cache import cache
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -1604,3 +1605,29 @@ class DealerAccessApiTests(TestCase):
         self.assertEqual(login_response.status_code, 200)
         self.assertTrue(self.client.get(reverse("api_dealer_session")).json()["authenticated"])
         self.assertEqual(self.client.get(reverse("api_dealer_dashboard")).status_code, 200)
+
+    def test_dealer_can_save_and_update_vehicle_paint_color(self):
+        location = Location.objects.create(city="Paint Test City")
+        dealer_user = User.objects.create_user(username="paint-dealer@example.test", password="DealerPortfolio!Pass842")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        self.client.force_login(dealer_user)
+
+        response = self.client.post(reverse("api_dealer_cars"), data={
+            "name": "Paint test sedan",
+            "city": "Paint Test City",
+            "capacity": "5",
+            "rent": "2200",
+            "paint_color": "Silver",
+            "image": SimpleUploadedFile("paint-test.png", b"image bytes", content_type="image/png"),
+        })
+
+        self.assertEqual(response.status_code, 201)
+        car = Car.objects.get(name="Paint test sedan", car_dealer=dealer)
+        self.assertEqual(car.paint_color, "Silver")
+        updated = self.client.patch(
+            reverse("api_dealer_car", args=[car.pk]),
+            data=json.dumps({"name": car.name, "city": "Paint Test City", "capacity": "5", "rent": "2200", "paint_color": "Dark green"}),
+            content_type="application/json",
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()["car"]["paint_color"], "Dark green")

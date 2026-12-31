@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { customerPhoneError, normalizeCustomerPhone } from "@/lib/customer-phone";
+import CustomerDataNotice from "@/components/customer-data-notice";
 
 type AuthScreenProps = {
   audience: "customer" | "host";
@@ -141,6 +142,7 @@ export default function AuthScreen({ audience, mode, sessionExpired = false }: A
         <p className="eyebrow"><span className="eyebrow-line" /> {isHost ? "ROVE FOR HOSTS" : "YOUR NEXT JOURNEY"}</p>
         <h1>{signup ? "A little more " : "Good to see "}<em>{signup ? "freedom." : "you."}</em></h1>
         <p className="auth-intro">{isHost ? (signup ? "Dealer accounts are created by the Rove owner. Contact them to request access." : "Sign in to manage your vehicles, bookings and earnings.") : signup ? "Create an account to get ready for the road ahead." : "Sign in to pick up where your journey left off."}</p>
+        {signup && !isHost ? <CustomerDataNotice /> : null}
         {portfolioDemo ? <p className="auth-message" role="status">{isHost ? "Dealer sign-in and management remain disabled in this portfolio preview." : canAuthenticate ? "Customer sign-in and account creation are enabled. Bookings remain read-only in this portfolio preview." : "This is a read-only portfolio preview. Customer account access and bookings are disabled."}</p> : null}
         {sessionExpired && !isHost && !signup ? <p className="auth-message" role="status">Your session expired. Please sign in again to continue.</p> : null}
         {isHost && signup ? null : <form className="auth-form" onSubmit={submit} noValidate={signup && !isHost}>

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 import { customerPhoneError, normalizeCustomerPhone } from "@/lib/customer-phone";
+import CustomerDataNotice from "@/components/customer-data-notice";
 import "./customer-profile.css";
 
 type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null };
@@ -573,6 +574,7 @@ export default function CustomerBookings() {
           <p className="customer-profile-email"><span>Email address</span><strong>{email}</strong><small>Your sign-in email can’t be changed here.</small></p>
           <div className="customer-profile-actions"><button type="button" className="customer-profile-cancel" onClick={() => setProfileOpen(false)} disabled={profileSaving}>Cancel</button><button type="submit" className="customer-profile-save" disabled={profileSaving}>{profileSaving ? "Saving…" : "Save changes"}<span aria-hidden="true">↗</span></button></div>
         </form> : <div className="customer-profile-summary"><div><span>PHONE</span><strong>{phone || "Not added"}</strong></div><div><span>PREFERRED CITY</span><strong>{preferredCity || "Not added"}</strong></div><div><span>EMAIL</span><strong>{email}</strong></div></div>}
+        <CustomerDataNotice />
       </section>
       {error ? <p className="dealer-banner dealer-banner-error" role="alert">{error}<button type="button" onClick={() => setError("")}>Dismiss</button></p> : null}
       {notice ? <p className="dealer-banner" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Dismiss</button></p> : null}

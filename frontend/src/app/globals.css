@@ -1580,6 +1580,14 @@ svg {
 .customer-car-select:disabled:hover { border-color: #343b34; background: #282c29; color: #a3aaa1; }
 .customer-car-card-image > span:first-of-type:not(.customer-car-card-image-index) { color: #6f7d70; font-size: 8px; letter-spacing: .15em; }
 .customer-car-card-image-index { position: absolute; top: 9px; left: 10px; padding: 5px 6px; background: #0a0f0bdd; color: #a6b2a4; font-size: 8px; letter-spacing: .08em; }
+.vehicle-photo-fallback { position: absolute; z-index: 0; inset: 0; display: grid; align-content: center; justify-items: center; gap: 7px; overflow: hidden; padding: 12px; background: radial-gradient(ellipse at 52% 48%, #273027, #151a16 68%, #101411); color: #a8b3a6; text-align: center; }
+.vehicle-photo-fallback svg { width: clamp(28px, 5vw, 58px); max-height: 46px; fill: none; stroke: #baff40; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: .82; }
+.vehicle-photo-fallback > span { color: #c3cec0; font-size: clamp(6px, .72vw, 9px); font-weight: 650; letter-spacing: .12em; line-height: 1.4; text-transform: uppercase; }
+.vehicle-photo-fallback > strong { max-width: 100%; overflow: hidden; color: #7f8b7d; font-size: clamp(7px, .8vw, 10px); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.customer-selected-car .vehicle-photo-fallback { gap: 2px; padding: 2px; }
+.customer-selected-car .vehicle-photo-fallback svg { width: 25px; max-height: 20px; }
+.customer-selected-car .vehicle-photo-fallback > span { font-size: 5px; }
+.customer-selected-car .vehicle-photo-fallback > strong { font-size: 6px; }
 .customer-car-card-content { display: grid; gap: 15px; padding: 17px; }
 .customer-car-card-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .customer-car-card-title > div { min-width: 0; }

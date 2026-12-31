@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import VehicleImage from "@/components/vehicle-image";
 
 type Car = { id: number; name: string; city: string; capacity: string; rent: string; is_available: boolean; image: string; paint_color?: string };
 type RentalStatus = "upcoming" | "in_progress" | "return_due" | "completed" | "cancelled" | "dates_unavailable";
@@ -333,7 +333,7 @@ export default function DealerDashboard() {
       <section className="dealer-section" id="vehicles">
         <div className="dealer-section-heading"><div><p className="dealer-kicker">YOUR GARAGE</p><h2>Vehicles <span>{cars.length}</span></h2></div><button className="dealer-secondary" onClick={() => setEditing(null)} type="button">＋ Add vehicle</button></div>
         {cars.length ? <div className="dealer-vehicle-grid">{cars.map((car) => <article className="dealer-vehicle-card" key={car.id}>
-          <div className="dealer-vehicle-image">{car.image ? <Image src={car.image} alt={car.name} fill sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" /> : <span>ROVE</span>}<span className={`dealer-status ${car.is_available ? "available" : "unavailable"}`}>{car.is_available ? "Available" : "Rented / paused"}</span></div>
+          <div className="dealer-vehicle-image"><VehicleImage src={car.image} vehicleName={car.name} alt={`${car.name} rental car`} sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" /><span className={`dealer-status ${car.is_available ? "available" : "unavailable"}`}>{car.is_available ? "Available" : "Rented / paused"}</span></div>
           <div className="dealer-vehicle-info"><div><p>{car.city} <span>·</span> {car.capacity} seats{car.paint_color ? ` · ${car.paint_color}` : ""}</p><h3>{car.name}</h3></div><strong>{money(car.rent)}<small> / day</small></strong></div>
           <div className="dealer-vehicle-actions"><button type="button" onClick={() => setEditing(car)}>Edit details</button><button type="button" disabled={busyId === car.id} onClick={() => void toggleAvailability(car)}>{busyId === car.id ? "Updating…" : car.is_available ? "Pause listing" : "Make available"}</button><button className="dealer-remove" type="button" disabled={busyId === car.id} onClick={() => void removeCar(car)}>Remove</button></div>
         </article>)}</div> : <div className="dealer-empty"><span>▱</span><h3>Your garage starts here.</h3><p>Add your first vehicle and it will appear in the customer fleet when available.</p><button className="dealer-primary" onClick={() => setEditing(null)} type="button">＋ Add your first car</button></div>}

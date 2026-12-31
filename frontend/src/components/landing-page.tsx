@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import RoveAssistant from "./rove-assistant";
+import VehicleImage, { VehicleStudioImage } from "./vehicle-image";
 import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 
 type VehicleCategory = "SUV" | "Sedan" | "Compact" | "Premium";
@@ -276,7 +277,7 @@ function CarShowcase() {
         <div className="showcase-specs"><span>{vehicle.name}</span><span>{vehicle.seats} SEATS · {vehicle.fuelType}</span><span>{vehicle.location}</span></div>
       </div>
       <div className="showcase-visual" key={vehicle.id}>
-        <Image src={vehicle.showcaseImage ?? vehicle.image} alt={`${vehicle.name}, featured rental car`} fill loading="eager" fetchPriority={activeSlide === 0 ? "high" : undefined} unoptimized sizes="(max-width: 700px) 100vw, 62vw" className={`showcase-car showcase-car-${vehicle.id}`} />
+        <VehicleImage src={vehicle.showcaseImage ?? vehicle.image} vehicleName={vehicle.name} alt={`${vehicle.name}, featured rental car`} loading="eager" fetchPriority={activeSlide === 0 ? "high" : undefined} unoptimized sizes="(max-width: 700px) 100vw, 62vw" className={`showcase-car showcase-car-${vehicle.id}`} />
         {vehicle.imageCredit && vehicle.imageSourceUrl ? <a className="showcase-photo-credit" href={vehicle.imageSourceUrl} target="_blank" rel="noreferrer">Photo: {vehicle.imageCredit} · {vehicle.imageLicense}{vehicle.imageIsIllustrative ? " · representative" : ""}</a> : null}
       </div>
       <div className="showcase-controls" aria-label="Featured car controls">
@@ -411,7 +412,7 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
         <button className="vehicle-detail-close" type="button" aria-label="Close car details" onClick={onClose}>×</button>
         <div className="vehicle-detail-hero">
           <div className={`vehicle-detail-image ${vehicle.studioImage ? "vehicle-visual-studio" : ""}`}>
-            {vehicle.studioImage ? <div className="vehicle-image vehicle-image-studio vehicle-detail-image-foreground" role="img" aria-label={`${vehicle.name}, illustrative studio render`} style={{ backgroundImage: `url("${vehicle.studioImage}")`, backgroundPosition: vehicle.studioPosition }} /> : <Image src={vehicle.image} alt={`${vehicle.name} rental car`} fill unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 760px) 94vw, 52vw" className="vehicle-image vehicle-detail-image-foreground" />}
+            {vehicle.studioImage ? <VehicleStudioImage src={vehicle.studioImage} position={vehicle.studioPosition ?? "center"} vehicleName={vehicle.name} alt={`${vehicle.name}, illustrative studio render`} className="vehicle-image vehicle-image-studio vehicle-detail-image-foreground" /> : <VehicleImage src={vehicle.image} vehicleName={vehicle.name} alt={`${vehicle.name} rental car`} unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 760px) 94vw, 52vw" className="vehicle-image vehicle-detail-image-foreground" />}
             <span className="vehicle-detail-image-caption">ROVE / FLEET SPOTLIGHT</span>
             {brand ? <span className="vehicle-brand-badge" aria-label={`${brand.name} vehicle brand logo`}><Image src={brand.logo} alt="" width={78} height={30} className="vehicle-brand-logo" /></span> : null}
           </div>
@@ -480,7 +481,7 @@ function VehicleCard({ vehicle, isBooked = false, onView }: { vehicle: Vehicle; 
   return (
     <article className={`vehicle-card ${isBooked ? "is-booked" : ""}`}>
       <div className={`vehicle-visual ${vehicle.studioImage ? "vehicle-visual-studio" : ""}`} style={vehicle.studioImage ? undefined : { backgroundColor: vehicle.accent }}>
-        {vehicle.studioImage ? <div className="vehicle-image vehicle-image-studio" role="img" aria-label={`${vehicle.name}, AI-generated illustrative studio render in ${vehicle.location}`} style={{ backgroundImage: `url("${vehicle.studioImage}")`, backgroundPosition: vehicle.studioPosition }} /> : <Image src={vehicle.image} alt={`${vehicle.name} rental car${vehicle.imageIsIllustrative ? " (illustrative photo)" : ""}`} fill unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" className="vehicle-image" />}
+        {vehicle.studioImage ? <VehicleStudioImage src={vehicle.studioImage} position={vehicle.studioPosition ?? "center"} vehicleName={vehicle.name} alt={`${vehicle.name}, AI-generated illustrative studio render in ${vehicle.location}`} className="vehicle-image vehicle-image-studio" /> : <VehicleImage src={vehicle.image} vehicleName={vehicle.name} alt={`${vehicle.name} rental car${vehicle.imageIsIllustrative ? " (illustrative photo)" : ""}`} unoptimized={vehicle.image.startsWith("http")} sizes="(max-width: 700px) 90vw, (max-width: 1100px) 45vw, 30vw" className="vehicle-image" />}
         {isBooked ? <span className="vehicle-booked-label" role="status">BOOKED</span> : null}
         <span className={`vehicle-source-badge vehicle-source-badge-card ${vehicle.isDemo ? "is-sample" : "is-dealer"}`}>{vehicle.isDemo ? "Sample listing" : "Dealer listing"}</span>
       </div>

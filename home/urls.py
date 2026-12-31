@@ -16,6 +16,7 @@ urlpatterns = [
     path("api/customer/password-reset/confirm", api_views.customer_password_reset_confirm_api, name="api_customer_password_reset_confirm"),
     path("api/customer/logout", api_views.customer_logout_api, name="api_customer_logout"),
     path("api/customer/session", api_views.customer_session_api, name="api_customer_session"),
+    path("api/customer/profile", api_views.update_customer_profile, name="api_customer_profile"),
     path("api/customer/bookings", api_views.customer_bookings_api, name="api_customer_bookings"),
     path("api/customer/bookings/<int:order_id>/review", api_views.submit_customer_review, name="api_submit_customer_review"),
     path("api/customer/bookings/<int:order_id>/cancel", api_views.cancel_customer_booking, name="api_cancel_customer_booking"),

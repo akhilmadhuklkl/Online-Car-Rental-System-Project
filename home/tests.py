@@ -447,6 +447,85 @@ class PublicFleetApiTests(TestCase):
 
 
 class CustomerAccessApiTests(TestCase):
+    def test_customer_can_update_profile_and_phone_is_normalized(self):
+        location = Location.objects.create(city="Kochi")
+        customer_user = User.objects.create_user(
+            username="profile-customer@example.test",
+            email="profile-customer@example.test",
+            password="CustomerPass!842",
+            first_name="Akhil",
+            last_name="Madhu",
+        )
+        customer = Customer.objects.create(user=customer_user, phone="9876543210", location=location, type="Customer")
+        profile_url = reverse("api_customer_profile")
+
+        guest_response = Client().patch(
+            profile_url,
+            data=json.dumps({"name": "New Name", "phone": "9876543210", "city": "Mumbai"}),
+            content_type="application/json",
+        )
+        self.assertEqual(guest_response.status_code, 401)
+
+        self.client.force_login(customer_user)
+        session = self.client.get(reverse("api_customer_session")).json()
+        self.assertEqual(session["customer"], {
+            "name": "Akhil Madhu",
+            "email": customer_user.email,
+            "phone": "9876543210",
+            "city": "Kochi",
+        })
+        response = self.client.patch(
+            profile_url,
+            data=json.dumps({"name": "  Mira   Krishnan  ", "phone": "98765-43210", "city": "  Mumbai  "}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["customer"], {
+            "name": "Mira Krishnan",
+            "email": customer_user.email,
+            "phone": "9876543210",
+            "city": "Mumbai",
+        })
+        customer.refresh_from_db()
+        customer_user.refresh_from_db()
+        self.assertEqual(customer.phone, "9876543210")
+        self.assertEqual(customer.location.city, "Mumbai")
+        self.assertEqual(customer_user.get_full_name(), "Mira Krishnan")
+
+    def test_customer_profile_rejects_invalid_fields_without_changing_saved_details(self):
+        location = Location.objects.create(city="Kochi")
+        customer_user = User.objects.create_user(username="profile-invalid@example.test", email="profile-invalid@example.test")
+        customer = Customer.objects.create(user=customer_user, phone="9876543210", location=location, type="Customer")
+        self.client.force_login(customer_user)
+        url = reverse("api_customer_profile")
+
+        for details, expected_message in (
+            ({"name": "", "phone": "9876543210", "city": "Kochi"}, "Enter your name"),
+            ({"name": "Valid Name", "phone": "123", "city": "Kochi"}, "10-digit phone"),
+            ({"name": "Valid Name", "phone": "9876543210", "city": ""}, "preferred city"),
+        ):
+            response = self.client.patch(url, data=json.dumps(details), content_type="application/json")
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(expected_message, response.json()["error"])
+
+        customer.refresh_from_db()
+        customer_user.refresh_from_db()
+        self.assertEqual(customer.phone, "9876543210")
+        self.assertEqual(customer.location.city, "Kochi")
+        self.assertEqual(customer_user.get_full_name(), "")
+
+    def test_dealer_cannot_use_customer_profile_endpoint(self):
+        location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="profile-dealer@example.test", email="profile-dealer@example.test")
+        CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        self.client.force_login(dealer_user)
+        response = self.client.patch(
+            reverse("api_customer_profile"),
+            data=json.dumps({"name": "Changed Name", "phone": "9876543210", "city": "Kochi"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         DEFAULT_FROM_EMAIL="notifications@rove.test",

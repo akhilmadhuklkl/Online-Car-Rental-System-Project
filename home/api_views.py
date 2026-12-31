@@ -655,10 +655,60 @@ def customer_logout_api(request):
 
 @require_GET
 def customer_session_api(request):
-    customer = Customer.objects.select_related("user").filter(user=request.user, type="Customer").first() if request.user.is_authenticated else None
+    customer = Customer.objects.select_related("user", "location").filter(user=request.user, type="Customer").first() if request.user.is_authenticated else None
     if customer is None:
         return JsonResponse({"authenticated": False}, status=401)
-    return JsonResponse({"authenticated": True, "customer": {"name": customer.user.get_full_name() or customer.user.username, "email": customer.user.email}})
+    return JsonResponse({
+        "authenticated": True,
+        "customer": {
+            "name": customer.user.get_full_name() or customer.user.username,
+            "email": customer.user.email,
+            "phone": customer.phone,
+            "city": customer.location.city,
+        },
+    })
+
+
+@_customer_required
+@require_http_methods(["PATCH"])
+def update_customer_profile(request, customer):
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Enter valid profile details."}, status=400)
+
+    name = " ".join(strip_tags(str(data.get("name", ""))).split())
+    phone = "".join(char for char in str(data.get("phone", "")) if char.isdigit())
+    city = " ".join(strip_tags(str(data.get("city", ""))).split())
+    if not name or len(name) > 150:
+        return JsonResponse({"error": "Enter your name using 1 to 150 characters."}, status=400)
+    if len(phone) != 10:
+        return JsonResponse({"error": "Enter a valid 10-digit phone number."}, status=400)
+    if not city or len(city) > 50:
+        return JsonResponse({"error": "Enter your preferred city using 1 to 50 characters."}, status=400)
+
+    first_name, _, last_name = name.partition(" ")
+    with transaction.atomic():
+        user = customer.user
+        user.first_name = first_name
+        user.last_name = last_name
+        user.save(update_fields=["first_name", "last_name"])
+        location = Location.objects.filter(city__iexact=city).order_by("pk").first()
+        if location is None:
+            location = Location.objects.create(city=city)
+        customer.phone = phone
+        customer.location = location
+        customer.save(update_fields=["phone", "location"])
+
+    return JsonResponse({
+        "ok": True,
+        "message": "Your profile has been updated.",
+        "customer": {
+            "name": user.get_full_name() or user.username,
+            "email": user.email,
+            "phone": customer.phone,
+            "city": customer.location.city,
+        },
+    })
 
 
 @_customer_required

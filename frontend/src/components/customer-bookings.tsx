@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { getFleetStudioVisual } from "@/lib/fleet-visuals";
+import "./customer-profile.css";
 
 type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null };
 type BookingStatus = "upcoming" | "in_progress" | "return_due" | "completed" | "cancelled" | "dates_unavailable";
@@ -256,6 +257,13 @@ export default function CustomerBookings() {
   const router = useRouter();
   const portfolioReadOnly = process.env.NEXT_PUBLIC_PORTFOLIO_DEMO === "true";
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [preferredCity, setPreferredCity] = useState("");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
+  const [profileError, setProfileError] = useState("");
   const [cars, setCars] = useState<AvailableCar[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [carSearch, setCarSearch] = useState("");
@@ -315,6 +323,9 @@ export default function CustomerBookings() {
     const session = await sessionResponse.json();
     hasSeenCustomerSession.current = true;
     setName(session.customer.name);
+    setEmail(session.customer.email ?? "");
+    setPhone(session.customer.phone ?? "");
+    setPreferredCity(session.customer.city ?? "");
     const [bookingResponse, carResponse] = await Promise.all([
       fetch("/api/backend-proxy/api/customer/bookings", { credentials: "same-origin", cache: "no-store" }),
       fetch("/api/backend-proxy/api/cars", { credentials: "same-origin", cache: "no-store" }),
@@ -493,6 +504,30 @@ export default function CustomerBookings() {
     finally { router.push("/"); }
   }
 
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setProfileSaving(true);
+    setProfileMessage("");
+    setProfileError("");
+    try {
+      const result = await request("/api/customer/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, phone, city: preferredCity }),
+      });
+      setName(result.customer.name);
+      setEmail(result.customer.email);
+      setPhone(result.customer.phone);
+      setPreferredCity(result.customer.city);
+      setProfileMessage(result.message);
+      setProfileOpen(false);
+    } catch (cause) {
+      setProfileError(cause instanceof Error ? cause.message : "We could not save your profile. Please try again.");
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
   if (loading) return <main className="customer-loading"><span className="dealer-spinner" /><p>Loading your journeys…</p></main>;
   const current = bookings.filter((booking) => bookingStatus(booking) !== "completed" && bookingStatus(booking) !== "cancelled");
   const past = bookings.filter((booking) => bookingStatus(booking) === "completed");
@@ -520,6 +555,18 @@ export default function CustomerBookings() {
       <nav className="customer-section-nav" aria-label="Account sections"><a href="#book-drive">Plan a drive <span>01</span></a><a href="#your-bookings">Your bookings <span>02</span></a><a href={past.length || cancelled.length ? "#booking-history" : "#your-bookings"}>Booking history <span>03</span></a></nav>
     </section>
     <section className="customer-account-content">
+      <section className="customer-profile-panel" aria-labelledby="customer-profile-title">
+        <div className="customer-profile-heading"><div><p className="customer-fleet-overline">YOUR ACCOUNT</p><h2 id="customer-profile-title">Profile details</h2><p>Keep your contact information and preferred pickup city up to date.</p></div><button type="button" className="customer-profile-toggle" aria-expanded={profileOpen} onClick={() => { setProfileOpen((open) => !open); setProfileError(""); setProfileMessage(""); }}>{profileOpen ? "Close editor" : "Edit profile"}</button></div>
+        {profileMessage ? <p className="customer-profile-feedback is-success" role="status">{profileMessage}</p> : null}
+        {profileError ? <p className="customer-profile-feedback is-error" role="alert">{profileError}</p> : null}
+        {profileOpen ? <form id="customer-profile-form" className="customer-profile-form" onSubmit={(event) => void saveProfile(event)}>
+          <label>Full name<input name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={150} required /></label>
+          <label>Phone number<input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={24} required aria-describedby="customer-profile-phone-help" /><small id="customer-profile-phone-help">Use your 10-digit Indian mobile number. Spaces and hyphens are removed when saved.</small></label>
+          <label>Preferred city<input name="city" autoComplete="address-level2" value={preferredCity} onChange={(event) => setPreferredCity(event.target.value)} maxLength={50} required /></label>
+          <p className="customer-profile-email"><span>Email address</span><strong>{email}</strong><small>Your sign-in email can’t be changed here.</small></p>
+          <div className="customer-profile-actions"><button type="button" className="customer-profile-cancel" onClick={() => setProfileOpen(false)} disabled={profileSaving}>Cancel</button><button type="submit" className="customer-profile-save" disabled={profileSaving}>{profileSaving ? "Saving…" : "Save changes"}<span aria-hidden="true">↗</span></button></div>
+        </form> : <div className="customer-profile-summary"><div><span>PHONE</span><strong>{phone || "Not added"}</strong></div><div><span>PREFERRED CITY</span><strong>{preferredCity || "Not added"}</strong></div><div><span>EMAIL</span><strong>{email}</strong></div></div>}
+      </section>
       {error ? <p className="dealer-banner dealer-banner-error" role="alert">{error}<button type="button" onClick={() => setError("")}>Dismiss</button></p> : null}
       {notice ? <p className="dealer-banner" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Dismiss</button></p> : null}
       <section className="customer-booking-panel" id="book-drive"><div className="customer-panel-heading"><div><p className="dealer-kicker">START WITH THE DATES</p><h2>Where to next?</h2><p className="customer-panel-subtitle">Find your car, set the dates, and review every detail before you confirm.</p></div><span className="customer-panel-edition">ROVE / JOURNEY PLANNER</span></div>

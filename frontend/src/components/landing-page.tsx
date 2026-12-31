@@ -8,6 +8,7 @@ import VehicleImage, { VehicleStudioImage } from "./vehicle-image";
 import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 import { fleetSearchMatches } from "@/lib/fleet-search";
 import { canProceedWithVehicleBooking, getVehicleAvailabilityStatus, type VehicleAvailabilityStatus } from "@/lib/vehicle-availability";
+import { DEALER_RENTAL_TERMS_NOTE, DEMO_RENTAL_TERMS, DEMO_RENTAL_TERMS_NOTE } from "@/lib/rental-terms";
 import "./landing-availability.css";
 
 type VehicleCategory = "SUV" | "Sedan" | "Compact" | "Premium";
@@ -480,6 +481,13 @@ function VehicleDetailsModal({ vehicle, availabilityStatus, pickupDate, returnDa
             <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">A CLOSER LOOK</p><h3 id="vehicle-history-heading">Meet the {vehicle.name}.</h3></div><span>ROVE / {vehicle.category.toUpperCase()}</span></div>
             <p className="vehicle-detail-description">{getVehicleDescription(vehicle)}</p>
             <p className="vehicle-detail-privacy-note">Rental records omit customer names. Only the car’s listed pick-up base is shown.</p>
+          </section>
+          <section className="vehicle-detail-terms" aria-labelledby="vehicle-terms-heading">
+            <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">RENTAL TERMS</p><h3 id="vehicle-terms-heading">Know what’s included.</h3></div><span>{vehicle.isDemo ? "ILLUSTRATIVE" : "PROVIDER LISTING"}</span></div>
+            {vehicle.isDemo ? <>
+              <p className="vehicle-detail-included-distance"><span>Included distance</span><strong>{DEMO_RENTAL_TERMS[0][1]}</strong></p>
+              <details className="vehicle-detail-terms-disclosure"><summary>View all sample rental terms</summary><dl>{DEMO_RENTAL_TERMS.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>{DEMO_RENTAL_TERMS_NOTE}</p></details>
+            </> : <p className="vehicle-detail-provider-terms">{DEALER_RENTAL_TERMS_NOTE}</p>}
           </section>
           <section className="vehicle-detail-rentals" aria-labelledby="vehicle-rentals-heading">
             <div className="vehicle-detail-section-title"><div><p className="dealer-kicker">RECENT RENTALS</p><h3 id="vehicle-rentals-heading">Its recent road history.</h3></div><span>RENTER NAMES HIDDEN</span></div>

@@ -10,6 +10,7 @@ import VehicleImage, { VehicleStudioImage } from "@/components/vehicle-image";
 import { fleetSearchMatches } from "@/lib/fleet-search";
 import { sortFleetCars, type FleetSortOrder } from "@/lib/fleet-sort";
 import { toggleComparedCar } from "@/lib/fleet-comparison";
+import { DEALER_RENTAL_TERMS_NOTE, DEMO_RENTAL_TERMS, DEMO_RENTAL_TERMS_NOTE } from "@/lib/rental-terms";
 import "./customer-profile.css";
 import "./customer-comparison.css";
 import "./customer-favorites.css";
@@ -144,15 +145,6 @@ function RescheduleHistory({ items }: { items?: RescheduleHistoryItem[] }) {
   const labels = { pending: "Awaiting dealer", approved: "Approved", declined: "Declined", cancelled: "Booking cancelled" } satisfies Record<RescheduleHistoryItem["status"], string>;
   return <details className="booking-reschedule-history"><summary>Date-change history <span>{items.length}</span></summary><ol>{items.map((item) => <li key={item.id} className={`history-${item.status}`}><div><strong>{labels[item.status]}</strong><span>{dateRangeLabel(item.pickup_date, item.return_date)}</span><small>Requested · <HistoryDateTime value={item.requested_at} /></small>{item.status !== "pending" ? <small>Decision · <HistoryDateTime value={item.decided_at} /></small> : null}{item.response_note ? <p className="reschedule-response-note">Dealer note: {item.response_note}</p> : null}</div><b>{rupees(item.proposed_total)}</b></li>)}</ol></details>;
 }
-
-const demoRentalTerms = [
-  ["Daily distance", "250 km per rental day"],
-  ["Extra distance", "₹10 per km beyond the sample allowance"],
-  ["Security deposit", "₹5,000 refundable sample deposit"],
-  ["Cancellation", "No fee before pick-up in this demo; cancellation closes once the pick-up date begins"],
-  ["Fuel", "Return with the same fuel level as pickup"],
-  ["Pickup checklist", "Bring a valid driving licence and photo ID"],
-] as const;
 
 async function request(path: string, init: RequestInit = {}) {
   const csrfResponse = await fetch("/api/backend-proxy/api/csrf", { credentials: "same-origin" });
@@ -847,11 +839,11 @@ export default function CustomerBookings() {
           </> : <div className="customer-booking-review">
             <div className="customer-review-heading"><div><p className="dealer-kicker">HUMAN REVIEW</p><h3>Check your rental details</h3></div><strong>{rupees(estimatedTotal)}</strong></div>
             {selectedCar ? <dl className="customer-review-summary"><div><dt>Car</dt><dd>{selectedCar.name}</dd></div><div><dt>Pickup city</dt><dd>{selectedCar.city}</dd></div><div><dt>Seats</dt><dd>{selectedCar.capacity}</dd></div><div><dt>Pick-up date</dt><dd>{displayDate(pickupDate)}</dd></div><div><dt>Return date</dt><dd>{displayDate(returnDate)}</dd></div><div><dt>Duration</dt><dd>{days} day{days === 1 ? "" : "s"}</dd></div><div><dt>Daily rate</dt><dd>{rupees(selectedCar.rent)} / day</dd></div><div><dt>Estimated rental total</dt><dd>{rupees(estimatedTotal)}</dd></div></dl> : null}
-            <RentalTerms />
+            {selectedCar ? <RentalTerms isDemo={Boolean(selectedCar.is_demo)} /> : null}
             <div className="customer-review-actions"><button className="button button-outline" type="button" onClick={() => setReviewing(false)} disabled={submitting}>Edit details</button><button className="button button-dark" type="submit" disabled={submitting || portfolioReadOnly}>{portfolioReadOnly ? "Booking disabled in preview" : submitting ? "Confirming…" : "Confirm booking"}<span aria-hidden="true">→</span></button></div>
           </div>}
         </form> : <div className="customer-no-cars"><p>Every car is currently out on a drive. Check back soon for new availability.</p><Link className="text-link" href="/#fleet">See the fleet <span>→</span></Link></div>}
-        {selectedCar ? <div className="customer-selected-car"><div><VehicleImage src={selectedCar.image} vehicleName={selectedCar.name} alt={`${selectedCar.name} rental car`} sizes="120px" /></div><p><strong>{selectedCar.name}</strong><span>{selectedCar.city} · {selectedCar.capacity} seats · {rupees(selectedCar.rent)} per day</span></p>{portfolioReadOnly && !reviewing ? <RentalTerms compact /> : null}</div> : null}
+        {selectedCar ? <div className="customer-selected-car"><div><VehicleImage src={selectedCar.image} vehicleName={selectedCar.name} alt={`${selectedCar.name} rental car`} sizes="120px" /></div><p><strong>{selectedCar.name}</strong><span>{selectedCar.city} · {selectedCar.capacity} seats · {rupees(selectedCar.rent)} per day</span></p>{portfolioReadOnly && !reviewing ? <RentalTerms compact isDemo={Boolean(selectedCar.is_demo)} /> : null}</div> : null}
       </section>
 
       <section className="customer-orders-section" id="your-bookings"><div className="customer-orders-heading"><div><p className="dealer-kicker">THE NEXT CHAPTER</p><h2>Your bookings <span>{current.length}</span></h2><p className="customer-panel-subtitle">Your confirmed drives, pickup dates, and the details you need on the way.</p></div>{current.length ? <div className="customer-booking-heading-actions"><button className="customer-booking-export is-expandable" type="button" aria-label="Export your bookings as CSV" title="Export your bookings" onClick={() => exportCustomerBookings(current, "open")}><svg className="customer-export-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3" /></svg><span className="customer-export-label">Export your Bookings</span></button></div> : null}</div>
@@ -865,11 +857,11 @@ export default function CustomerBookings() {
   </main>;
 }
 
-function RentalTerms({ compact = false }: { compact?: boolean }) {
+function RentalTerms({ compact = false, isDemo }: { compact?: boolean; isDemo: boolean }) {
   return <aside className={`customer-rental-terms ${compact ? "is-compact" : ""}`}>
-    <div><p className="dealer-kicker">ILLUSTRATIVE DEMO TERMS</p>{compact ? null : <h4>Sample rental terms</h4>}</div>
-    <dl>{demoRentalTerms.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    <p className="customer-terms-note">Portfolio example only. These sample terms are not a live dealer offer or binding rental policy. Confirm actual terms with the car provider before booking.</p>
+    <div><p className="dealer-kicker">{isDemo ? "ILLUSTRATIVE DEMO TERMS" : "PROVIDER TERMS"}</p>{compact ? null : <h4>{isDemo ? "Sample rental terms" : "Terms to confirm with the provider"}</h4>}</div>
+    {isDemo ? <dl>{DEMO_RENTAL_TERMS.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : <p className="customer-terms-note">{DEALER_RENTAL_TERMS_NOTE}</p>}
+    {isDemo ? <p className="customer-terms-note">{DEMO_RENTAL_TERMS_NOTE}</p> : null}
   </aside>;
 }
 

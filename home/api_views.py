@@ -921,10 +921,17 @@ def customer_bookings_api(request, customer):
     data = _json_body(request)
     if data is None:
         return JsonResponse({"error": "Enter valid booking details."}, status=400)
+    if "car_ids" in data:
+        return JsonResponse({"error": "Each booking is for one car. Choose a single car and submit its car_id."}, status=400)
+    car_id_value = data.get("car_id")
+    if isinstance(car_id_value, bool) or not isinstance(car_id_value, (int, str)):
+        return JsonResponse({"error": "Choose one car to continue."}, status=400)
+    if isinstance(car_id_value, str) and not car_id_value.strip().isdecimal():
+        return JsonResponse({"error": "Choose one car to continue."}, status=400)
     try:
-        car_id = int(data.get("car_id"))
+        car_id = int(car_id_value)
     except (TypeError, ValueError):
-        return JsonResponse({"error": "Choose a car to continue."}, status=400)
+        return JsonResponse({"error": "Choose one car to continue."}, status=400)
     pickup_text = data.get("pickup_date")
     return_text = data.get("return_date")
     if not isinstance(pickup_text, str) or not isinstance(return_text, str):

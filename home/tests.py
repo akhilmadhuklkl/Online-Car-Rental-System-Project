@@ -1718,3 +1718,50 @@ class CustomerFavoriteApiTests(TestCase):
             with self.subTest(value=value):
                 response = self.client.post(reverse("api_customer_favorites"), data=json.dumps({"car_id": value}), content_type="application/json")
                 self.assertEqual(response.status_code, 400)
+
+
+class OneCarPerBookingTests(TestCase):
+    def setUp(self):
+        self.location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="one-car-dealer@example.test")
+        self.dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=self.location)
+        self.first_car = Car.objects.create(name="One-car test sedan", car_dealer=self.dealer, capacity="5", location=self.location, rent="1800")
+        self.second_car = Car.objects.create(name="One-car test SUV", car_dealer=self.dealer, capacity="7", location=self.location, rent="3200")
+        customer_user = User.objects.create_user(username="one-car-customer@example.test", password="CustomerPass!842")
+        Customer.objects.create(user=customer_user, phone="9876543211", location=self.location, type="Customer")
+        self.client.force_login(customer_user)
+        self.pickup = timezone.localdate() + timedelta(days=10)
+        self.returned = self.pickup + timedelta(days=2)
+
+    def test_order_schema_has_one_required_car_foreign_key(self):
+        car_field = Order._meta.get_field("car")
+        self.assertTrue(car_field.many_to_one)
+        self.assertFalse(car_field.null)
+
+    def test_booking_api_rejects_multi_car_payloads_without_creating_orders(self):
+        dates = {"pickup_date": self.pickup.isoformat(), "return_date": self.returned.isoformat()}
+        payloads = [
+            {**dates, "car_ids": [self.first_car.pk, self.second_car.pk]},
+            {**dates, "car_id": self.first_car.pk, "car_ids": [self.first_car.pk, self.second_car.pk]},
+            {**dates, "car_id": [self.first_car.pk, self.second_car.pk]},
+        ]
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                response = self.client.post(reverse("api_customer_bookings"), data=json.dumps(payload), content_type="application/json")
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("one car", response.json()["error"].lower())
+        self.assertEqual(Order.objects.count(), 0)
+        self.dealer.refresh_from_db()
+        self.assertEqual(self.dealer.earnings, 0)
+
+    def test_booking_api_creates_one_order_for_the_single_selected_car(self):
+        response = self.client.post(
+            reverse("api_customer_bookings"),
+            data=json.dumps({"car_id": str(self.second_car.pk), "pickup_date": self.pickup.isoformat(), "return_date": self.returned.isoformat()}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Order.objects.count(), 1)
+        order = Order.objects.get()
+        self.assertEqual(order.car_id, self.second_car.pk)
+        self.assertEqual(response.json()["booking"]["car"], self.second_car.name)

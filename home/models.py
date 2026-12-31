@@ -95,6 +95,8 @@ class CustomerAccountDeletionRequest(models.Model):
 
 
 class Order(models.Model):
+    """One rental reservation for one customer and exactly one car."""
+
     RESCHEDULE_STATUSES = [
         ("", "No request"),
         ("pending", "Pending dealer review"),

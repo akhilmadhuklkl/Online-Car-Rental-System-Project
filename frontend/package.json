@@ -13,7 +13,8 @@
     "test:comparison": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/fleet-comparison.test.mjs",
     "test:terms": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/rental-terms.test.mjs",
     "test:filters": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/fleet-filters.test.mjs",
-    "test:pagination": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/fleet-pagination.test.mjs"
+    "test:pagination": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/fleet-pagination.test.mjs",
+    "test:booking-request": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/booking-request.test.mjs"
   },
   "dependencies": {
     "next": "16.5.3",

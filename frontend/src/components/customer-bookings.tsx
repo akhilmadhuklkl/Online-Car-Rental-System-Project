@@ -9,6 +9,7 @@ import CustomerDataNotice from "@/components/customer-data-notice";
 import VehicleImage, { VehicleStudioImage } from "@/components/vehicle-image";
 import { matchesCustomerFleetFilters } from "@/lib/fleet-filters";
 import { paginateFleet } from "@/lib/fleet-pagination";
+import { buildSingleCarBookingRequest } from "@/lib/booking-request";
 import { sortFleetCars, type FleetSortOrder } from "@/lib/fleet-sort";
 import { toggleComparedCar } from "@/lib/fleet-comparison";
 import { DEALER_RENTAL_TERMS_NOTE, DEMO_RENTAL_TERMS, DEMO_RENTAL_TERMS_NOTE } from "@/lib/rental-terms";
@@ -624,7 +625,7 @@ export default function CustomerBookings() {
       const result = await request("/api/customer/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ car_id: selectedId, pickup_date: pickupDate, return_date: returnDate }),
+        body: JSON.stringify(buildSingleCarBookingRequest(selectedId, pickupDate, returnDate)),
       });
       setNotice(`${result.booking.car} is booked from ${displayDate(result.booking.pickup_date)} to ${displayDate(result.booking.return_date)}. Total: ${rupees(result.booking.rent)}.`);
       setSelectedId(""); setPickupDate(""); setReturnDate(""); setReviewing(false);

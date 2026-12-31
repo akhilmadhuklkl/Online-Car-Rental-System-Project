@@ -52,6 +52,21 @@ class Customer(models.Model):
         return str(self.user)
 
 
+class CustomerFavorite(models.Model):
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name="favorite_cars")
+    car = models.ForeignKey(Car, on_delete=models.CASCADE, related_name="customer_favorites")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["customer", "car"], name="unique_customer_favorite_car"),
+        ]
+
+    def __str__(self):
+        return f"{self.customer} saved {self.car}"
+
+
 class CustomerAccountDeletionRequest(models.Model):
     STATUSES = [
         ("pending", "Pending owner review"),

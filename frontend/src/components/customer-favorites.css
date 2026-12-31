@@ -1,0 +1,16 @@
+.customer-favorites-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
+.customer-favorites-toolbar > span { color: #899589; font-size: 9px; }
+.customer-favorites-filter { display: inline-flex; min-height: 34px; align-items: center; gap: 8px; border: 1px solid #3a493a; border-radius: 4px; padding: 0 11px; background: #101611; color: #d8e2d3; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; transition: border-color .18s ease, color .18s ease, background .18s ease; }
+.customer-favorites-filter:hover, .customer-favorites-filter[aria-pressed="true"] { border-color: #b8ff36; background: #172117; color: #caff72; }
+.customer-favorites-filter svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.customer-favorites-filter[aria-pressed="true"] svg { fill: #b8ff36; }
+.customer-favorites-filter span { display: grid; min-width: 18px; height: 18px; place-items: center; border-radius: 999px; background: #202a20; color: #dcebd4; font-size: 9px; }
+.customer-favorite-toggle { position: absolute; z-index: 3; top: 10px; right: 10px; display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #87918499; border-radius: 50%; background: #101510e8; color: #f1f4ed; cursor: pointer; transition: transform .18s ease, border-color .18s ease, color .18s ease, background .18s ease; }
+.customer-favorite-toggle:hover { transform: scale(1.08); border-color: #caff72; color: #caff72; }
+.customer-favorite-toggle.is-saved { border-color: #b8ff36; background: #b8ff36; color: #101510; }
+.customer-favorite-toggle:disabled { opacity: .65; cursor: wait; }
+.customer-favorite-toggle svg { width: 17px; height: 17px; fill: transparent; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.customer-favorite-toggle.is-saved svg { fill: currentColor; }
+.customer-favorites-error { margin: 0 0 10px; border-left: 2px solid #ff8878; padding: 7px 10px; background: #291614; color: #ffb1a5; font-size: 10px; }
+@media (max-width: 600px) { .customer-favorites-toolbar { align-items: flex-start; flex-direction: column; gap: 6px; } .customer-favorite-toggle { top: 7px; right: 7px; width: 32px; height: 32px; } }
+@media (prefers-reduced-motion: reduce) { .customer-favorite-toggle, .customer-favorites-filter { transition: none; } }

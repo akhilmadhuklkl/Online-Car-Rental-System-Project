@@ -12,6 +12,7 @@ import { sortFleetCars, type FleetSortOrder } from "@/lib/fleet-sort";
 import { toggleComparedCar } from "@/lib/fleet-comparison";
 import "./customer-profile.css";
 import "./customer-comparison.css";
+import "./customer-favorites.css";
 
 type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; transmission_type?: string; model_year?: number | null; paint_color?: string; is_demo?: boolean };
 type BookingStatus = "upcoming" | "in_progress" | "return_due" | "completed" | "cancelled" | "dates_unavailable";
@@ -338,6 +339,10 @@ export default function CustomerBookings() {
   const [confirmDeletionWithdrawal, setConfirmDeletionWithdrawal] = useState(false);
   const [deletionWithdrawalPending, setDeletionWithdrawalPending] = useState(false);
   const [cars, setCars] = useState<AvailableCar[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<Set<number>>(new Set());
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favoritePendingIds, setFavoritePendingIds] = useState<Set<number>>(new Set());
+  const [favoriteError, setFavoriteError] = useState("");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [carSearch, setCarSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -404,12 +409,13 @@ export default function CustomerBookings() {
     setEmail(session.customer.email ?? "");
     setPhone(session.customer.phone ?? "");
     setPreferredCity(session.customer.city ?? "");
-    const [bookingResponse, carResponse, deletionResponse] = await Promise.all([
+    const [bookingResponse, carResponse, deletionResponse, favoriteResponse] = await Promise.all([
       fetch("/api/backend-proxy/api/customer/bookings", { credentials: "same-origin", cache: "no-store" }),
       fetch("/api/backend-proxy/api/cars", { credentials: "same-origin", cache: "no-store" }),
       fetch("/api/backend-proxy/api/customer/account-deletion-request", { credentials: "same-origin", cache: "no-store" }),
+      fetch("/api/backend-proxy/api/customer/favorites", { credentials: "same-origin", cache: "no-store" }),
     ]);
-    const [bookingData, carData, deletionData] = await Promise.all([bookingResponse.json(), carResponse.json(), deletionResponse.json()]);
+    const [bookingData, carData, deletionData, favoriteData] = await Promise.all([bookingResponse.json(), carResponse.json(), deletionResponse.json(), favoriteResponse.json().catch(() => ({}))]);
     if (bookingResponse.status === 401) {
       window.dispatchEvent(new Event("rove:customer-session-expired"));
       return;
@@ -417,6 +423,15 @@ export default function CustomerBookings() {
     if (!bookingResponse.ok || !carResponse.ok || !deletionResponse.ok) throw new Error("We could not load your account right now.");
     setBookings(bookingData.bookings);
     setAccountDeletionRequest(deletionData.request ?? null);
+    if (favoriteResponse.ok && Array.isArray(favoriteData.car_ids)) {
+      setFavoriteIds(new Set(favoriteData.car_ids.filter((id: unknown): id is number => Number.isInteger(id) && Number(id) > 0)));
+      setFavoriteError("");
+    } else if (favoriteResponse.status === 401) {
+      window.dispatchEvent(new Event("rove:customer-session-expired"));
+      return;
+    } else {
+      setFavoriteError("Saved cars could not be loaded. Please refresh and try again.");
+    }
     setCars((currentCars) => {
       const nextCars = carData.cars as AvailableCar[];
       const currentIds = currentCars.map((car) => car.id).sort((left, right) => left - right).join(",");
@@ -496,6 +511,31 @@ export default function CustomerBookings() {
     if (result.ids.length < 2) setComparisonOpen(false);
   };
   const closeComparison = useCallback(() => setComparisonOpen(false), []);
+  async function toggleFavorite(car: AvailableCar) {
+    if (favoritePendingIds.has(car.id)) return;
+    const wasSaved = favoriteIds.has(car.id);
+    setFavoriteError("");
+    setFavoritePendingIds((current) => new Set(current).add(car.id));
+    setFavoriteIds((current) => {
+      const next = new Set(current);
+      if (wasSaved) next.delete(car.id); else next.add(car.id);
+      return next;
+    });
+    try {
+      await request(wasSaved ? `/api/customer/favorites/${car.id}` : "/api/customer/favorites", wasSaved
+        ? { method: "DELETE" }
+        : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ car_id: car.id }) });
+    } catch (cause) {
+      setFavoriteIds((current) => {
+        const next = new Set(current);
+        if (wasSaved) next.add(car.id); else next.delete(car.id);
+        return next;
+      });
+      setFavoriteError(cause instanceof Error ? cause.message : "We could not update your saved cars.");
+    } finally {
+      setFavoritePendingIds((current) => { const next = new Set(current); next.delete(car.id); return next; });
+    }
+  }
   const chooseComparedCar = (car: AvailableCar) => {
     if (availableForDates && !availableForDates.ids.has(car.id)) return;
     setSelectedId(String(car.id));
@@ -515,13 +555,14 @@ export default function CustomerBookings() {
     const seatMatch = seatFilter === "all" || (seatFilter === "7+" ? seats >= 7 : seats === Number(seatFilter));
     const dailyRate = Number(car.rent) || 0;
     const priceMatch = priceFilter === "all" || (priceFilter === "under-2500" ? dailyRate < 2500 : priceFilter === "2500-4500" ? dailyRate >= 2500 && dailyRate <= 4500 : dailyRate > 4500);
-    return searchMatch && categoryMatch && transmissionMatch && fuelMatch && cityMatch && seatMatch && priceMatch;
+    return searchMatch && categoryMatch && transmissionMatch && fuelMatch && cityMatch && seatMatch && priceMatch && (!favoritesOnly || favoriteIds.has(car.id));
   }), sortOrder);
   const carsPerPage = 9;
   const totalCarPages = Math.max(1, Math.ceil(filteredCars.length / carsPerPage));
   const visibleCars = filteredCars.slice((carPage - 1) * carsPerPage, carPage * carsPerPage);
   const firstVisibleCar = filteredCars.length ? (carPage - 1) * carsPerPage + 1 : 0;
   const lastVisibleCar = Math.min(carPage * carsPerPage, filteredCars.length);
+  const favoriteCount = favoriteIds.size;
   const days = rentalDaysBetween(pickupDate, returnDate);
   const availabilityKey = pickupDate && returnDate && days > 0 && days <= 365 && pickupDate >= today ? `${pickupDate}/${returnDate}` : "";
   const currentAvailableIds = availableForDates?.key === availabilityKey ? availableForDates.ids : null;
@@ -756,6 +797,14 @@ export default function CustomerBookings() {
                 <label>Daily rate<select value={priceFilter} onChange={(event) => { setPriceFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">Any price</option><option value="under-2500">Under ₹2,500</option><option value="2500-4500">₹2,500–₹4,500</option><option value="over-4500">Above ₹4,500</option></select></label>
                 <label>Sort by<select value={sortOrder} onChange={(event) => { setSortOrder(event.target.value as FleetSortOrder); setCarPage(1); }}><option value="featured">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
               </div>
+              <div className="customer-favorites-toolbar">
+                <button type="button" className="customer-favorites-filter" aria-pressed={favoritesOnly} onClick={() => { setFavoritesOnly((active) => !active); setCarPage(1); }}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.8a5.4 5.4 0 0 0-7.6 0L12 6l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6L12 21l8.8-8.6a5.4 5.4 0 0 0 0-7.6Z" /></svg>
+                  {favoritesOnly ? "Show all cars" : "Saved cars"}<span>{favoriteCount}</span>
+                </button>
+                <span>Saved to your customer account</span>
+              </div>
+              {favoriteError ? <p className="customer-favorites-error" role="alert">{favoriteError}</p> : null}
               <div className="customer-fleet-results-bar" id="customer-car-results" role="status"><span>Showing {firstVisibleCar}–{lastVisibleCar} of {filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span>{selectedCar ? <span className="customer-selected-label">Selected · {selectedCar.name}</span> : checkingAvailability ? <span>Checking availability for your dates…</span> : currentAvailableIds ? <span>Booked cars are dimmed for these dates</span> : availabilityCheckErrorKey === availabilityKey && availabilityKey ? <span>Availability check failed. Please adjust your dates and try again.</span> : <span>Choose dates below to check availability</span>}</div>
               <section className="customer-compare-tray" aria-label="Vehicle comparison shortlist"><div className="customer-compare-tray-copy"><strong>Compare your shortlist</strong><span>Choose up to three cars. Your booking still uses one.</span></div>{comparedCars.length ? <div className="customer-compare-chips">{comparedCars.map((car) => <button type="button" key={car.id} onClick={() => toggleComparison(car.id)} aria-label={`Remove ${car.name} from comparison`}>{car.name}<span aria-hidden="true">×</span></button>)}</div> : null}<button type="button" className="customer-compare-open" disabled={comparedCars.length < 2} onClick={() => setComparisonOpen(true)}>Compare {comparedCars.length} {comparedCars.length === 1 ? "car" : "cars"}<span aria-hidden="true">→</span></button>{comparisonNotice ? <p className="customer-compare-notice" role="status">{comparisonNotice}</p> : null}</section>
               {visibleCars.length ? <div className="customer-car-grid">{visibleCars.map((car, index) => {
@@ -769,6 +818,9 @@ export default function CustomerBookings() {
                     <span className="customer-car-card-image-index">{String((carPage - 1) * carsPerPage + index + 1).padStart(3, "0")}</span>
                     {isBooked ? <span className="customer-car-booked-label" role="status">BOOKED</span> : null}
                     <span className={`vehicle-source-badge vehicle-source-badge-card ${car.is_demo ? "is-sample" : "is-dealer"}`}>{car.is_demo ? "Sample listing" : "Dealer listing"}</span>
+                    <button className={`customer-favorite-toggle ${favoriteIds.has(car.id) ? "is-saved" : ""}`} type="button" aria-label={`${favoriteIds.has(car.id) ? "Remove" : "Save"} ${car.name} ${favoriteIds.has(car.id) ? "from" : "to"} favourites`} aria-pressed={favoriteIds.has(car.id)} disabled={favoritePendingIds.has(car.id)} onClick={() => void toggleFavorite(car)}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.8a5.4 5.4 0 0 0-7.6 0L12 6l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6L12 21l8.8-8.6a5.4 5.4 0 0 0 0-7.6Z" /></svg>
+                    </button>
                   </div>
                   <div className="customer-car-card-content">
                     <div className="customer-car-card-title"><div><h4>{car.name}</h4><p>{getCustomerVehicleLabel(car)}{car.model_year ? ` · ${car.model_year}` : ""}</p></div><span className="customer-car-card-price"><strong>{rupees(car.rent)}</strong><small>per day</small></span></div>
@@ -783,7 +835,7 @@ export default function CustomerBookings() {
                     <button className="customer-car-select" type="button" aria-pressed={isSelected} disabled={isBooked} onClick={() => { setSelectedId(isSelected ? "" : String(car.id)); setReviewing(false); }}>{isBooked ? "Booked for these dates" : isSelected ? "Selected for your drive" : "Choose this car"}<span aria-hidden="true">{isBooked ? "×" : isSelected ? "✓" : "→"}</span></button>
                   </div>
                 </article>;
-              })}</div> : <div className="customer-car-empty"><span aria-hidden="true">⌕</span><strong>No cars match these filters.</strong><p>Try another category, transmission, city, fuel type, or daily budget.</p><button type="button" onClick={() => { setCarSearch(""); setCategoryFilter("all"); setTransmissionFilter("all"); setFuelFilter("all"); setCityFilter("all"); setSeatFilter("all"); setPriceFilter("all"); setSortOrder("featured"); setSelectedId(""); setCarPage(1); }}>Clear all filters</button></div>}
+              })}</div> : <div className="customer-car-empty"><span aria-hidden="true">⌕</span><strong>{favoritesOnly && !favoriteCount ? "You have no saved cars yet." : favoritesOnly ? "No saved cars match these filters." : "No cars match these filters."}</strong><p>{favoritesOnly ? "Save a car with the heart button and it will be easy to find here." : "Try another category, transmission, city, fuel type, or daily budget."}</p><button type="button" onClick={() => { if (favoritesOnly) setFavoritesOnly(false); setCarSearch(""); setCategoryFilter("all"); setTransmissionFilter("all"); setFuelFilter("all"); setCityFilter("all"); setSeatFilter("all"); setPriceFilter("all"); setSortOrder("featured"); setSelectedId(""); setCarPage(1); }}>{favoritesOnly ? "Show all cars" : "Clear all filters"}</button></div>}
               {filteredCars.length > carsPerPage ? <nav className="customer-car-pagination" aria-label="Fleet pages"><button type="button" disabled={carPage === 1} onClick={() => setCarPage((page) => Math.max(1, page - 1))}>← Previous</button><span>Page <strong>{carPage}</strong> of {totalCarPages}</span><button type="button" disabled={carPage === totalCarPages} onClick={() => setCarPage((page) => Math.min(totalCarPages, page + 1))}>Next →</button></nav> : null}
             </div>
             <div className="customer-booking-dates">

@@ -26,7 +26,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, CustomerAccountDeletionRequest, Location, Order
+from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, CustomerAccountDeletionRequest, CustomerFavorite, Location, Order
 from .customer_validation import CUSTOMER_PHONE_ERROR, normalize_customer_phone
 from .assistant import MAX_MESSAGE_CHARS, contains_contact_details, generate_reply
 
@@ -695,6 +695,33 @@ def customer_session_api(request):
 
 
 @_customer_required
+@require_http_methods(["GET", "POST"])
+def customer_favorites_api(request, customer):
+    if request.method == "GET":
+        favorites = CustomerFavorite.objects.filter(customer=customer, car__is_available=True).values_list("car_id", flat=True)
+        response = JsonResponse({"car_ids": list(favorites)})
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    data = _json_body(request)
+    car_id = data.get("car_id") if data else None
+    if isinstance(car_id, bool) or not isinstance(car_id, int) or car_id < 1:
+        return JsonResponse({"error": "Choose a valid car to save."}, status=400)
+    car = Car.objects.filter(pk=car_id, is_available=True).first()
+    if car is None:
+        return JsonResponse({"error": "This car is no longer available to save."}, status=404)
+    favorite, created = CustomerFavorite.objects.get_or_create(customer=customer, car=car)
+    return JsonResponse({"ok": True, "car_id": favorite.car_id, "saved": True}, status=201 if created else 200)
+
+
+@_customer_required
+@require_http_methods(["DELETE"])
+def customer_favorite_delete_api(request, customer, car_id):
+    CustomerFavorite.objects.filter(customer=customer, car_id=car_id).delete()
+    return JsonResponse({"ok": True, "car_id": car_id, "saved": False})
+
+
+@_customer_required
 @require_GET
 def customer_data_export(request, customer):
     orders = Order.objects.filter(user=customer.user).select_related(
@@ -726,6 +753,8 @@ def customer_data_export(request, customer):
             } if review else None,
         })
 
+    favorites = CustomerFavorite.objects.filter(customer=customer).select_related("car", "car__location")
+
     response = JsonResponse({
         "export_version": 1,
         "exported_at": timezone.now().isoformat(),
@@ -737,6 +766,11 @@ def customer_data_export(request, customer):
             "account_created_at": customer.user.date_joined.isoformat(),
         },
         "bookings": bookings,
+        "favorite_cars": [{
+            "name": favorite.car.name,
+            "city": favorite.car.location.city if favorite.car.location else "",
+            "saved_at": favorite.created_at.isoformat(),
+        } for favorite in favorites],
     }, json_dumps_params={"indent": 2})
     response["Content-Disposition"] = 'attachment; filename="rove-account-data.json"'
     response["Cache-Control"] = "private, no-store"

@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from CarRental.local_env import load_local_env
 from .assistant import _fleet_context
-from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, CustomerAccountDeletionRequest, Location, Order
+from .models import BookingRescheduleRequest, Car, CarDealer, CarReview, Customer, CustomerAccountDeletionRequest, CustomerFavorite, Location, Order
 
 
 class AssistantApiTests(TestCase):
@@ -764,6 +764,7 @@ class CustomerAccessApiTests(TestCase):
         dealer_user = User.objects.create_user(username="export-dealer@example.test")
         dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
         car = Car.objects.create(name="Export test car", car_dealer=dealer, capacity="5", location=location, rent="1800")
+        other_car = Car.objects.create(name="Other export favorite car", car_dealer=dealer, capacity="5", location=location, rent="2200")
         owner_user = User.objects.create_user(
             username="export-owner@example.test",
             email="export-owner@example.test",
@@ -773,7 +774,9 @@ class CustomerAccessApiTests(TestCase):
         )
         owner = Customer.objects.create(user=owner_user, phone="9876543211", location=location, type="Customer")
         other_user = User.objects.create_user(username="other-export@example.test", email="other-export@example.test")
-        Customer.objects.create(user=other_user, phone="9876543212", location=location, type="Customer")
+        other_customer = Customer.objects.create(user=other_user, phone="9876543212", location=location, type="Customer")
+        CustomerFavorite.objects.create(customer=owner, car=car)
+        CustomerFavorite.objects.create(customer=other_customer, car=other_car)
         order = Order.objects.create(
             user=owner_user,
             car_dealer=dealer,
@@ -823,6 +826,7 @@ class CustomerAccessApiTests(TestCase):
         })
         self.assertNotIn("password", data["profile"])
         self.assertEqual(len(data["bookings"]), 1)
+        self.assertEqual([favorite["name"] for favorite in data["favorite_cars"]], [car.name])
         booking = data["bookings"][0]
         self.assertEqual(booking["booking_reference"], f"ROVE-{order.pk:06d}")
         self.assertEqual(booking["car"]["name"], car.name)
@@ -831,6 +835,7 @@ class CustomerAccessApiTests(TestCase):
         self.assertEqual(booking["review"]["display_name"], "Mira R.")
         self.assertEqual(booking["reschedule_requests"][0]["response_note"], "Approved by the demo dealer.")
         self.assertNotIn(other_user.email, response.content.decode())
+        self.assertNotIn(other_car.name, response.content.decode())
         self.assertNotIn("PrivateExportPass!842", response.content.decode())
 
     def test_legacy_customer_signup_uses_the_same_phone_format_rule(self):
@@ -1660,3 +1665,56 @@ class DealerAccessApiTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("transmission", response.json()["error"].lower())
+
+
+class CustomerFavoriteApiTests(TestCase):
+    def setUp(self):
+        self.location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="favorite-dealer@example.test")
+        self.dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=self.location)
+        self.car = Car.objects.create(name="Favorite test car", car_dealer=self.dealer, capacity="5", location=self.location, rent="1800")
+        self.other_car = Car.objects.create(name="Unavailable favorite car", car_dealer=self.dealer, capacity="5", location=self.location, rent="2200", is_available=False)
+        self.customer_user = User.objects.create_user(username="favorite-customer@example.test", password="CustomerPass!842")
+        self.customer = Customer.objects.create(user=self.customer_user, phone="9876543211", location=self.location, type="Customer")
+        self.other_user = User.objects.create_user(username="favorite-other@example.test", password="CustomerPass!842")
+        Customer.objects.create(user=self.other_user, phone="9876543212", location=self.location, type="Customer")
+
+    def test_favorites_require_customer_authentication(self):
+        self.assertEqual(self.client.get(reverse("api_customer_favorites")).status_code, 401)
+        self.assertEqual(self.client.post(reverse("api_customer_favorites"), data=json.dumps({"car_id": self.car.pk}), content_type="application/json").status_code, 401)
+        self.assertEqual(self.client.delete(reverse("api_customer_favorite_delete", args=[self.car.pk])).status_code, 401)
+
+    def test_customer_can_save_list_and_remove_favorite_idempotently(self):
+        self.client.force_login(self.customer_user)
+        favorites_url = reverse("api_customer_favorites")
+        created = self.client.post(favorites_url, data=json.dumps({"car_id": self.car.pk}), content_type="application/json")
+        duplicate = self.client.post(favorites_url, data=json.dumps({"car_id": self.car.pk}), content_type="application/json")
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertEqual(CustomerFavorite.objects.filter(customer=self.customer, car=self.car).count(), 1)
+        listed = self.client.get(favorites_url)
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.json()["car_ids"], [self.car.pk])
+        removed_url = reverse("api_customer_favorite_delete", args=[self.car.pk])
+        self.assertEqual(self.client.delete(removed_url).json(), {"ok": True, "car_id": self.car.pk, "saved": False})
+        self.assertEqual(self.client.delete(removed_url).status_code, 200)
+        self.assertFalse(CustomerFavorite.objects.filter(customer=self.customer, car=self.car).exists())
+
+    def test_favorites_are_private_to_each_customer_and_unavailable_cars_cannot_be_saved(self):
+        CustomerFavorite.objects.create(customer=self.customer, car=self.car)
+        self.client.force_login(self.other_user)
+        listed = self.client.get(reverse("api_customer_favorites"))
+        self.assertEqual(listed.json()["car_ids"], [])
+        removed = self.client.delete(reverse("api_customer_favorite_delete", args=[self.car.pk]))
+        self.assertEqual(removed.status_code, 200)
+        self.assertTrue(CustomerFavorite.objects.filter(customer=self.customer, car=self.car).exists())
+        unavailable = self.client.post(reverse("api_customer_favorites"), data=json.dumps({"car_id": self.other_car.pk}), content_type="application/json")
+        self.assertEqual(unavailable.status_code, 404)
+        self.assertFalse(CustomerFavorite.objects.filter(customer__user=self.other_user).exists())
+
+    def test_favorite_creation_rejects_invalid_ids(self):
+        self.client.force_login(self.customer_user)
+        for value in (None, True, "1", 0, -1):
+            with self.subTest(value=value):
+                response = self.client.post(reverse("api_customer_favorites"), data=json.dumps({"car_id": value}), content_type="application/json")
+                self.assertEqual(response.status_code, 400)

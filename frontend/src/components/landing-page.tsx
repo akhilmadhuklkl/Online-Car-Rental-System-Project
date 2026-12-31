@@ -386,36 +386,56 @@ function VehicleDetailsModal({ vehicle, availabilityStatus, pickupDate, returnDa
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = "hidden";
     const focusTask = window.setTimeout(() => dialogRef.current?.querySelector<HTMLButtonElement>(".vehicle-detail-close")?.focus(), 0);
+    const getFocusableElements = () => Array.from(dialogRef.current?.querySelectorAll<HTMLElement>([
+      "a[href]",
+      "button:not([disabled])",
+      "input:not([disabled])",
+      "select:not([disabled])",
+      "textarea:not([disabled])",
+      "[contenteditable='true']",
+      "[tabindex]:not([tabindex='-1'])",
+    ].join(", ")) ?? []).filter((element) => !element.hidden && element.getClientRects().length > 0);
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         onClose();
         return;
       }
       if (event.key !== "Tab") return;
-      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], [tabindex]:not([tabindex='-1'])");
-      if (!focusable?.length) return;
+      const focusable = getFocusableElements();
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      const focusIsOutsideDialog = !dialogRef.current?.contains(document.activeElement);
+      if (!first || !last) {
+        event.preventDefault();
+        dialogRef.current?.focus();
+      } else if (event.shiftKey && (document.activeElement === first || focusIsOutsideDialog || document.activeElement === dialogRef.current)) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && (document.activeElement === last || focusIsOutsideDialog || document.activeElement === dialogRef.current)) {
         event.preventDefault();
         first.focus();
       }
     };
+    const handleFocusIn = (event: FocusEvent) => {
+      if (event.target instanceof Node && !dialogRef.current?.contains(event.target)) {
+        dialogRef.current?.querySelector<HTMLButtonElement>(".vehicle-detail-close")?.focus();
+      }
+    };
     window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("focusin", handleFocusIn);
     return () => {
       window.clearTimeout(focusTask);
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("focusin", handleFocusIn);
       previouslyFocused?.focus();
     };
   }, [onClose]);
 
   return (
     <div className="vehicle-detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section ref={dialogRef} className="vehicle-detail-modal" role="dialog" aria-modal="true" aria-labelledby="vehicle-detail-title" tabIndex={-1}>
+      <section ref={dialogRef} className="vehicle-detail-modal" role="dialog" aria-modal="true" aria-labelledby="vehicle-detail-title" aria-describedby="vehicle-detail-dialog-description" tabIndex={-1}>
         <button className="vehicle-detail-close" type="button" aria-label="Close car details" onClick={onClose}>×</button>
         <div className="vehicle-detail-hero">
           <div className={`vehicle-detail-image ${vehicle.studioImage ? "vehicle-visual-studio" : ""}`}>
@@ -424,6 +444,7 @@ function VehicleDetailsModal({ vehicle, availabilityStatus, pickupDate, returnDa
             {brand ? <span className="vehicle-brand-badge" aria-label={`${brand.name} vehicle brand logo`}><Image src={brand.logo} alt="" width={78} height={30} className="vehicle-brand-logo" /></span> : null}
           </div>
           <div className="vehicle-detail-summary">
+            <p className="vehicle-detail-sr-only" id="vehicle-detail-dialog-description">Car details, date availability, recent rental history, customer reviews, and booking options for {vehicle.name}. Press Escape to close this dialog.</p>
             <span className={`vehicle-source-badge ${vehicle.isDemo ? "is-sample" : "is-dealer"}`}>{vehicle.isDemo ? "Sample listing" : "Dealer listing"}</span>
             <p className="eyebrow"><span className="eyebrow-line" /> YOUR NEXT DRIVE</p>
             <p className="vehicle-detail-category">{vehicle.category}{vehicle.modelYear ? ` · ${vehicle.modelYear}` : ""}</p>

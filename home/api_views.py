@@ -196,6 +196,7 @@ def _car_data(car):
         "fuel_type": car.fuel_type,
         "model_year": car.model_year,
         "paint_color": car.paint_color,
+        "transmission_type": car.transmission_type,
         "is_demo": car.is_demo,
         "image_credit": car.image_credit,
         "image_license": car.image_license,
@@ -1186,12 +1187,24 @@ def _validate_car(data, image=None):
     capacity = str(data.get("capacity", "")).strip()
     rent = str(data.get("rent", "")).strip()
     paint_color = strip_tags(str(data.get("paint_color", ""))).strip()
+    transmission_type = strip_tags(str(data.get("transmission_type", ""))).strip()
+    allowed_transmissions = {
+        "manual": "Manual",
+        "amt": "AMT",
+        "automatic": "Automatic",
+        "cvt": "CVT",
+        "dct": "DCT",
+        "e-cvt": "e-CVT",
+        "single-speed": "Single-speed",
+    }
     if not name or len(name) > 50:
         return None, "Enter a car name of up to 50 characters."
     if not city or len(city) > 50:
         return None, "Enter a city of up to 50 characters."
     if len(paint_color) > 30:
         return None, "Paint color must be 30 characters or fewer."
+    if transmission_type and transmission_type.casefold() not in allowed_transmissions:
+        return None, "Choose a listed transmission type."
     if not capacity.isdigit() or not 1 <= int(capacity) <= 99:
         return None, "Passenger capacity must be between 1 and 99."
     try:
@@ -1202,7 +1215,8 @@ def _validate_car(data, image=None):
         return None, "Daily rent must be a positive whole number."
     if image is not None and not (getattr(image, "content_type", "") or "").startswith("image/"):
         return None, "Upload an image file for the car."
-    return {"name": name, "city": city, "capacity": capacity, "rent": str(int(amount)), "paint_color": paint_color}, None
+    transmission_type = allowed_transmissions.get(transmission_type.casefold(), "")
+    return {"name": name, "city": city, "capacity": capacity, "rent": str(int(amount)), "paint_color": paint_color, "transmission_type": transmission_type}, None
 
 
 @_dealer_required
@@ -1255,6 +1269,7 @@ def dealer_car(request, dealer, car_id):
     car.capacity = fields["capacity"]
     car.rent = fields["rent"]
     car.paint_color = fields["paint_color"]
+    car.transmission_type = fields["transmission_type"]
     if image is not None:
         car.image = image
     car.save()

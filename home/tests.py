@@ -329,6 +329,8 @@ class PortfolioFleetCatalogTests(SimpleTestCase):
             "Maroon", "Teal", "Yellow", "Cyan", "Orange",
         }
         self.assertSetEqual(set(catalog["model_paint_colors"]), {model[0] for model in catalog["models"]})
+        allowed_transmissions = {"Manual", "AMT", "Automatic", "CVT", "DCT", "e-CVT", "Single-speed"}
+        self.assertSetEqual(set(catalog["model_transmissions"]), {model[0] for model in catalog["models"]})
         for model in catalog["models"]:
             slug, name, year, fuel_type, body_style, seats, _daily_rate, _image_key = model
             with self.subTest(model=slug):
@@ -341,6 +343,7 @@ class PortfolioFleetCatalogTests(SimpleTestCase):
                 self.assertIn(fuel_type, allowed_fuel_types)
                 self.assertTrue(body_style.strip())
                 self.assertIn(catalog["model_paint_colors"][slug], allowed_paint_colors)
+                self.assertIn(catalog["model_transmissions"][slug], allowed_transmissions)
                 self.assertIsInstance(seats, int)
                 self.assertGreaterEqual(seats, 2)
                 self.assertLessEqual(seats, 9)
@@ -378,6 +381,7 @@ class PortfolioFleetDatabaseTests(TestCase):
                 "capacity": str(model[5]),
                 "city": city,
                 "paint_color": catalog["model_paint_colors"][model[0]],
+                "transmission_type": catalog["model_transmissions"][model[0]],
             }
             for model in catalog["models"]
             for city in catalog["cities"]
@@ -394,6 +398,7 @@ class PortfolioFleetDatabaseTests(TestCase):
                 self.assertIsNotNone(car.location)
                 self.assertEqual(car.location.city, expected_row["city"])
                 self.assertEqual(car.paint_color, expected_row["paint_color"])
+                self.assertEqual(car.transmission_type, expected_row["transmission_type"])
 
 
 class AssistantFleetContextTests(TestCase):
@@ -480,6 +485,7 @@ class PublicFleetApiTests(TestCase):
             rent="1800",
             fuel_type="Petrol",
             paint_color="Orange",
+            transmission_type="CVT",
             image_url="https://example.test/demo-car.png",
             is_demo=True,
         )
@@ -493,6 +499,7 @@ class PublicFleetApiTests(TestCase):
         self.assertEqual(car["image"], "https://example.test/demo-car.png")
         self.assertEqual(car["fuel_type"], "Petrol")
         self.assertEqual(car["paint_color"], "Orange")
+        self.assertEqual(car["transmission_type"], "CVT")
         self.assertTrue(car["is_demo"])
 
     def test_public_fleet_marks_dealer_listings_as_non_demo(self):
@@ -507,6 +514,7 @@ class PublicFleetApiTests(TestCase):
             rent="2200",
             fuel_type="Diesel",
             paint_color="Silver",
+            transmission_type="Manual",
         )
 
         response = self.client.get(reverse("api_public_cars"))
@@ -515,6 +523,7 @@ class PublicFleetApiTests(TestCase):
         car = next(item for item in response.json()["cars"] if item["name"] == "Dealer-listed sedan")
         self.assertFalse(car["is_demo"])
         self.assertEqual(car["paint_color"], "Silver")
+        self.assertEqual(car["transmission_type"], "Manual")
 
     def test_public_car_history_shows_only_anonymized_completed_rental_timeline(self):
         location = Location.objects.create(city="Kochi")
@@ -1606,7 +1615,7 @@ class DealerAccessApiTests(TestCase):
         self.assertTrue(self.client.get(reverse("api_dealer_session")).json()["authenticated"])
         self.assertEqual(self.client.get(reverse("api_dealer_dashboard")).status_code, 200)
 
-    def test_dealer_can_save_and_update_vehicle_paint_color(self):
+    def test_dealer_can_save_and_update_vehicle_paint_color_and_transmission(self):
         location = Location.objects.create(city="Paint Test City")
         dealer_user = User.objects.create_user(username="paint-dealer@example.test", password="DealerPortfolio!Pass842")
         dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
@@ -1618,16 +1627,36 @@ class DealerAccessApiTests(TestCase):
             "capacity": "5",
             "rent": "2200",
             "paint_color": "Silver",
+            "transmission_type": "CVT",
             "image": SimpleUploadedFile("paint-test.png", b"image bytes", content_type="image/png"),
         })
 
         self.assertEqual(response.status_code, 201)
         car = Car.objects.get(name="Paint test sedan", car_dealer=dealer)
         self.assertEqual(car.paint_color, "Silver")
+        self.assertEqual(car.transmission_type, "CVT")
         updated = self.client.patch(
             reverse("api_dealer_car", args=[car.pk]),
-            data=json.dumps({"name": car.name, "city": "Paint Test City", "capacity": "5", "rent": "2200", "paint_color": "Dark green"}),
+            data=json.dumps({"name": car.name, "city": "Paint Test City", "capacity": "5", "rent": "2200", "paint_color": "Dark green", "transmission_type": "AMT"}),
             content_type="application/json",
         )
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.json()["car"]["paint_color"], "Dark green")
+        self.assertEqual(updated.json()["car"]["transmission_type"], "AMT")
+
+    def test_dealer_car_rejects_an_unknown_transmission_type(self):
+        location = Location.objects.create(city="Transmission Test City")
+        dealer_user = User.objects.create_user(username="transmission-dealer@example.test", password="DealerPortfolio!Pass842")
+        CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        self.client.force_login(dealer_user)
+
+        response = self.client.post(reverse("api_dealer_cars"), data={
+            "name": "Transmission test sedan",
+            "city": "Transmission Test City",
+            "capacity": "5",
+            "rent": "2200",
+            "transmission_type": "Not a transmission",
+        })
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("transmission", response.json()["error"].lower())

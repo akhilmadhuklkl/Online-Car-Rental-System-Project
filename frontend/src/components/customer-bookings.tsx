@@ -10,7 +10,7 @@ import VehicleImage, { VehicleStudioImage } from "@/components/vehicle-image";
 import { fleetSearchMatches } from "@/lib/fleet-search";
 import "./customer-profile.css";
 
-type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null; paint_color?: string; is_demo?: boolean };
+type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; transmission_type?: string; model_year?: number | null; paint_color?: string; is_demo?: boolean };
 type BookingStatus = "upcoming" | "in_progress" | "return_due" | "completed" | "cancelled" | "dates_unavailable";
 type RescheduleHistoryItem = { id: number; pickup_date: string; return_date: string; proposed_total: string; status: "pending" | "approved" | "declined" | "cancelled"; response_note?: string; requested_at?: string | null; decided_at?: string | null };
 type BookingReview = { display_name: string; rating: number; comment: string };
@@ -281,6 +281,8 @@ export default function CustomerBookings() {
   const [cars, setCars] = useState<AvailableCar[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [carSearch, setCarSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [transmissionFilter, setTransmissionFilter] = useState("all");
   const [fuelFilter, setFuelFilter] = useState("all");
   const [cityFilter, setCityFilter] = useState("all");
   const [seatFilter, setSeatFilter] = useState("all");
@@ -421,15 +423,19 @@ export default function CustomerBookings() {
 
   const selectedCar = cars.find((car) => String(car.id) === selectedId);
   const cityOptions = [...new Set(cars.map((car) => car.city).filter(Boolean))].sort((left, right) => left.localeCompare(right));
+  const vehicleCategories = ["Compact", "Sedan", "SUV", "Premium"];
+  const transmissionOptions = ["Manual", "AMT", "Automatic", "CVT", "DCT", "e-CVT", "Single-speed"].filter((transmission) => cars.some((car) => car.transmission_type === transmission));
   const filteredCars = cars.filter((car) => {
-    const searchMatch = fleetSearchMatches([car.name, car.city, car.fuel_type, car.model_year, car.capacity, car.paint_color], carSearch);
+    const searchMatch = fleetSearchMatches([car.name, car.city, car.fuel_type, car.transmission_type, car.model_year, car.capacity, car.paint_color], carSearch);
+    const categoryMatch = categoryFilter === "all" || getCustomerVehicleCategory(car.name) === categoryFilter;
+    const transmissionMatch = transmissionFilter === "all" || car.transmission_type === transmissionFilter;
     const fuelMatch = fuelFilter === "all" || (car.fuel_type ?? "").toLowerCase() === fuelFilter;
     const cityMatch = cityFilter === "all" || car.city === cityFilter;
     const seats = Number.parseInt(car.capacity, 10) || 0;
     const seatMatch = seatFilter === "all" || (seatFilter === "7+" ? seats >= 7 : seats === Number(seatFilter));
     const dailyRate = Number(car.rent) || 0;
     const priceMatch = priceFilter === "all" || (priceFilter === "under-2500" ? dailyRate < 2500 : priceFilter === "2500-4500" ? dailyRate >= 2500 && dailyRate <= 4500 : dailyRate > 4500);
-    return searchMatch && fuelMatch && cityMatch && seatMatch && priceMatch;
+    return searchMatch && categoryMatch && transmissionMatch && fuelMatch && cityMatch && seatMatch && priceMatch;
   }).sort((left, right) => {
     if (sortOrder === "price-low") return Number(left.rent) - Number(right.rent) || left.name.localeCompare(right.name);
     if (sortOrder === "price-high") return Number(right.rent) - Number(left.rent) || left.name.localeCompare(right.name);
@@ -667,6 +673,8 @@ export default function CustomerBookings() {
               <div className="customer-fleet-browser-heading"><div><span className="customer-fleet-overline">FIND YOUR DRIVE</span><h3>Choose from the fleet</h3><p>Search, narrow your options, then select a car to continue. Sample listings use illustrative demo details. Dealer listings are supplied by registered fleet accounts.</p></div><span className="customer-fleet-total">{filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span></div>
               <div className="customer-fleet-controls">
                 <label className="customer-fleet-search">Search the fleet<input type="search" value={carSearch} onChange={(event) => { setCarSearch(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }} placeholder="Model, city, fuel, year, seats…" aria-label="Search available cars" /></label>
+                <label>Category<select value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">All categories</option>{vehicleCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select></label>
+                <label>Transmission<select value={transmissionFilter} onChange={(event) => { setTransmissionFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">Any transmission</option>{transmissionOptions.map((transmission) => <option key={transmission} value={transmission}>{transmission}</option>)}</select></label>
                 <label>Fuel<select value={fuelFilter} onChange={(event) => { setFuelFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">All fuel types</option>{[...new Set(cars.map((car) => car.fuel_type?.toLowerCase()).filter((fuel): fuel is string => Boolean(fuel)))].sort().map((fuel) => <option key={fuel} value={fuel}>{fuel.toUpperCase()}</option>)}</select></label>
                 <label>City<select value={cityFilter} onChange={(event) => { setCityFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">All cities</option>{cityOptions.map((city) => <option key={city} value={city}>{city}</option>)}</select></label>
                 <label>Seats<select value={seatFilter} onChange={(event) => { setSeatFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">Any size</option><option value="5">5 seats</option><option value="7+">7+ seats</option></select></label>
@@ -691,13 +699,14 @@ export default function CustomerBookings() {
                     <div className="customer-car-card-specs">
                       <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3" /><path d="M5.5 20v-2.2a6.5 6.5 0 0 1 13 0V20" /></svg>{seatCount ? `${seatCount} seats` : car.capacity}</span>
                       <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5.5 13h5l-1 8 9-12h-5l1-6Z" /></svg>{car.fuel_type || "Fuel details on request"}</span>
+                      {car.transmission_type ? <span>{car.transmission_type}{car.is_demo ? " · sample" : ""}</span> : null}
                       <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>{car.city}</span>
                       {car.paint_color ? <span className="customer-car-paint-color">Paint · {car.paint_color}{car.is_demo ? " · sample" : ""}</span> : null}
                     </div>
                     <button className="customer-car-select" type="button" aria-pressed={isSelected} disabled={isBooked} onClick={() => { setSelectedId(isSelected ? "" : String(car.id)); setReviewing(false); }}>{isBooked ? "Booked for these dates" : isSelected ? "Selected for your drive" : "Choose this car"}<span aria-hidden="true">{isBooked ? "×" : isSelected ? "✓" : "→"}</span></button>
                   </div>
                 </article>;
-              })}</div> : <div className="customer-car-empty"><span aria-hidden="true">⌕</span><strong>No cars match these filters.</strong><p>Try a different city, fuel type, or daily budget.</p><button type="button" onClick={() => { setCarSearch(""); setFuelFilter("all"); setCityFilter("all"); setSeatFilter("all"); setPriceFilter("all"); setSortOrder("featured"); setSelectedId(""); setCarPage(1); }}>Clear all filters</button></div>}
+              })}</div> : <div className="customer-car-empty"><span aria-hidden="true">⌕</span><strong>No cars match these filters.</strong><p>Try another category, transmission, city, fuel type, or daily budget.</p><button type="button" onClick={() => { setCarSearch(""); setCategoryFilter("all"); setTransmissionFilter("all"); setFuelFilter("all"); setCityFilter("all"); setSeatFilter("all"); setPriceFilter("all"); setSortOrder("featured"); setSelectedId(""); setCarPage(1); }}>Clear all filters</button></div>}
               {filteredCars.length > carsPerPage ? <nav className="customer-car-pagination" aria-label="Fleet pages"><button type="button" disabled={carPage === 1} onClick={() => setCarPage((page) => Math.max(1, page - 1))}>← Previous</button><span>Page <strong>{carPage}</strong> of {totalCarPages}</span><button type="button" disabled={carPage === totalCarPages} onClick={() => setCarPage((page) => Math.min(totalCarPages, page + 1))}>Next →</button></nav> : null}
             </div>
             <div className="customer-booking-dates">

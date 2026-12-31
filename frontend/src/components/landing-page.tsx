@@ -10,6 +10,7 @@ import { fleetSearchMatches } from "@/lib/fleet-search";
 
 type VehicleCategory = "SUV" | "Sedan" | "Compact" | "Premium";
 type FuelFilter = "All fuels" | "Petrol" | "Diesel" | "CNG" | "EV" | "Hybrid";
+type TransmissionFilter = "All transmissions" | "Manual" | "AMT" | "Automatic" | "CVT" | "DCT" | "e-CVT" | "Single-speed";
 type Vehicle = {
   id: number;
   name: string;
@@ -19,6 +20,7 @@ type Vehicle = {
   price: number;
   image: string;
   fuelType?: string;
+  transmissionType?: string;
   modelYear?: number | null;
   imageCredit?: string;
   imageLicense?: string;
@@ -70,16 +72,16 @@ function rentalDaysBetween(pickup: string, returned: string) {
 
 // Curated editorial slideshow; the live catalog below is loaded from the fleet API.
 const featuredCars = [
-  { id: 901, name: "Toyota Innova Crysta", model: "toyota innova crysta|diesel", category: "Premium" as const, location: "Trivandrum", seats: 7, price: 3500, fuel: "Diesel" },
-  { id: 902, name: "Maruti Suzuki Dzire", model: "maruti suzuki dzire|petrol", category: "Sedan" as const, location: "Alappuzha", seats: 5, price: 1950, fuel: "Petrol" },
-  { id: 903, name: "Tata Nexon", model: "tata nexon|petrol", category: "SUV" as const, location: "Ernakulam", seats: 5, price: 2600, fuel: "Petrol" },
-  { id: 904, name: "Tata Tiago EV", model: "tata tiago ev|ev", category: "Compact" as const, location: "Kozhikode", seats: 5, price: 2300, fuel: "EV" },
-  { id: 905, name: "Mahindra Thar", model: "mahindra thar|diesel", category: "SUV" as const, location: "Kannur", seats: 4, price: 5000, fuel: "Diesel" },
-  { id: 906, name: "Hyundai Creta", model: "hyundai creta|diesel", category: "SUV" as const, location: "Kochi", seats: 5, price: 3200, fuel: "Diesel" },
-  { id: 907, name: "Tata Harrier", model: "tata harrier|diesel", category: "SUV" as const, location: "Thrissur", seats: 5, price: 3700, fuel: "Diesel" },
-  { id: 908, name: "Toyota Fortuner", model: "toyota fortuner|diesel", category: "Premium" as const, location: "Trivandrum", seats: 7, price: 6500, fuel: "Diesel" },
-  { id: 909, name: "Honda City", model: "honda city|petrol", category: "Sedan" as const, location: "Kollam", seats: 5, price: 2800, fuel: "Petrol" },
-  { id: 910, name: "Maruti Grand Vitara", model: "maruti suzuki grand vitara|hybrid", category: "SUV" as const, location: "Alappuzha", seats: 5, price: 3400, fuel: "Hybrid" },
+  { id: 901, name: "Toyota Innova Crysta", model: "toyota innova crysta|diesel", category: "Premium" as const, location: "Trivandrum", seats: 7, price: 3500, fuel: "Diesel", transmission: "Automatic" },
+  { id: 902, name: "Maruti Suzuki Dzire", model: "maruti suzuki dzire|petrol", category: "Sedan" as const, location: "Alappuzha", seats: 5, price: 1950, fuel: "Petrol", transmission: "AMT" },
+  { id: 903, name: "Tata Nexon", model: "tata nexon|petrol", category: "SUV" as const, location: "Ernakulam", seats: 5, price: 2600, fuel: "Petrol", transmission: "AMT" },
+  { id: 904, name: "Tata Tiago EV", model: "tata tiago ev|ev", category: "Compact" as const, location: "Kozhikode", seats: 5, price: 2300, fuel: "EV", transmission: "Single-speed" },
+  { id: 905, name: "Mahindra Thar", model: "mahindra thar|diesel", category: "SUV" as const, location: "Kannur", seats: 4, price: 5000, fuel: "Diesel", transmission: "Manual" },
+  { id: 906, name: "Hyundai Creta", model: "hyundai creta|diesel", category: "SUV" as const, location: "Kochi", seats: 5, price: 3200, fuel: "Diesel", transmission: "Automatic" },
+  { id: 907, name: "Tata Harrier", model: "tata harrier|diesel", category: "SUV" as const, location: "Thrissur", seats: 5, price: 3700, fuel: "Diesel", transmission: "Automatic" },
+  { id: 908, name: "Toyota Fortuner", model: "toyota fortuner|diesel", category: "Premium" as const, location: "Trivandrum", seats: 7, price: 6500, fuel: "Diesel", transmission: "Automatic" },
+  { id: 909, name: "Honda City", model: "honda city|petrol", category: "Sedan" as const, location: "Kollam", seats: 5, price: 2800, fuel: "Petrol", transmission: "CVT" },
+  { id: 910, name: "Maruti Grand Vitara", model: "maruti suzuki grand vitara|hybrid", category: "SUV" as const, location: "Alappuzha", seats: 5, price: 3400, fuel: "Hybrid", transmission: "e-CVT" },
 ];
 const vehicles: Vehicle[] = featuredCars.map((car) => {
   const frame = getFleetStudioVisual(car.name, car.fuel, car.location);
@@ -100,12 +102,14 @@ const vehicles: Vehicle[] = featuredCars.map((car) => {
     price: car.price, image: frame?.image ?? "", showcaseImage: cutout ? repositoryImage(cutout) : undefined,
     studioImage: frame?.image, studioPosition: frame?.position,
     accent: "#171b18", fuelType: car.fuel, isDemo: true,
+    transmissionType: car.transmission,
   };
 });
 
 const categories = ["All cars", "SUV", "Sedan", "Compact", "Premium"] as const;
 type CategoryFilter = (typeof categories)[number];
 const fuelFilters: FuelFilter[] = ["All fuels", "Petrol", "Diesel", "CNG", "EV", "Hybrid"];
+const transmissionFilters: TransmissionFilter[] = ["All transmissions", "Manual", "AMT", "Automatic", "CVT", "DCT", "e-CVT", "Single-speed"];
 
 function getVehicleCategory(name: string): VehicleCategory {
   const normalizedName = name.trim().toLowerCase();
@@ -438,6 +442,7 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
               <div><span>BODY STYLE</span><strong>{vehicle.category}</strong></div>
               <div><span>SEATS</span><strong>{vehicle.seats} passengers</strong></div>
               <div><span>POWER</span><strong>{vehicle.fuelType || "Not listed"}</strong></div>
+              {vehicle.transmissionType ? <div><span>{vehicle.isDemo ? "ILLUSTRATIVE TRANSMISSION" : "TRANSMISSION"}</span><strong>{vehicle.transmissionType}</strong></div> : null}
               <div><span>PICK-UP CITY</span><strong>{vehicle.location}</strong></div>
               {vehicle.paintColor ? <div><span>{vehicle.isDemo ? "ILLUSTRATIVE PAINT" : "PAINT COLOR"}</span><strong>{vehicle.paintColor}</strong></div> : null}
             </div>
@@ -491,6 +496,7 @@ function VehicleCard({ vehicle, isBooked = false, onView }: { vehicle: Vehicle; 
         <div className="vehicle-card-specs">
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3" /><path d="M5.5 20v-2.2a6.5 6.5 0 0 1 13 0V20" /></svg>{vehicle.seats} seats</span>
           {vehicle.fuelType ? <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5.5 13h5l-1 8 9-12h-5l1-6Z" /></svg>{vehicle.fuelType}</span> : null}
+          {vehicle.transmissionType ? <span>{vehicle.transmissionType}{vehicle.isDemo ? " · sample" : ""}</span> : null}
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>{vehicle.location}</span>
           {vehicle.paintColor ? <span className="vehicle-paint-color">Paint · {vehicle.paintColor}{vehicle.isDemo ? " · sample" : ""}</span> : null}
         </div>
@@ -506,6 +512,7 @@ export default function LandingPage() {
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [category, setCategory] = useState<CategoryFilter>("All cars");
   const [fuelFilter, setFuelFilter] = useState<FuelFilter>("All fuels");
+  const [transmissionFilter, setTransmissionFilter] = useState<TransmissionFilter>("All transmissions");
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("");
   const [fleetPageState, setFleetPageState] = useState<{ key: string; page: number }>({ key: "", page: 1 });
@@ -537,7 +544,7 @@ export default function LandingPage() {
     const loadFleet = () => {
       void fetch("/api/backend-proxy/api/cars", { cache: "no-store" })
         .then((response) => response.ok ? response.json() : Promise.reject(new Error("Fleet unavailable")))
-        .then((result: { cars: Array<{ id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null; paint_color?: string; is_demo?: boolean; image_credit?: string; image_license?: string; image_source_url?: string; image_attribution_url?: string; image_is_illustrative?: boolean }> }) => {
+        .then((result: { cars: Array<{ id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; transmission_type?: string; model_year?: number | null; paint_color?: string; is_demo?: boolean; image_credit?: string; image_license?: string; image_source_url?: string; image_attribution_url?: string; image_is_illustrative?: boolean }> }) => {
           if (!active) return;
           if (!Array.isArray(result.cars)) { setCatalog([]); setCatalogLoaded(true); return; }
           const nextCatalog = result.cars.map((car) => {
@@ -546,7 +553,7 @@ export default function LandingPage() {
             const category = getVehicleCategory(car.name);
             const city = car.city || "Kerala";
             const studio = car.is_demo ? getFleetStudioVisual(car.name, car.fuel_type, city) : null;
-            return { id: car.id, name: car.name, category, location: city, seats, price: Number.parseInt(car.rent, 10) || 0, image: car.image ?? preview?.image ?? "", studioImage: studio?.image, studioPosition: studio?.position, fuelType: car.fuel_type, modelYear: car.model_year, paintColor: car.paint_color, imageCredit: car.image_credit, imageLicense: car.image_license, imageSourceUrl: car.image_source_url, imageAttributionUrl: car.image_attribution_url, imageIsIllustrative: studio ? true : car.image_is_illustrative, isDemo: Boolean(car.is_demo), showcaseImage: preview?.showcaseImage, accent: preview?.accent ?? "#171b18" };
+            return { id: car.id, name: car.name, category, location: city, seats, price: Number.parseInt(car.rent, 10) || 0, image: car.image ?? preview?.image ?? "", studioImage: studio?.image, studioPosition: studio?.position, fuelType: car.fuel_type, transmissionType: car.transmission_type ?? preview?.transmissionType, modelYear: car.model_year, paintColor: car.paint_color, imageCredit: car.image_credit, imageLicense: car.image_license, imageSourceUrl: car.image_source_url, imageAttributionUrl: car.image_attribution_url, imageIsIllustrative: studio ? true : car.image_is_illustrative, isDemo: Boolean(car.is_demo), showcaseImage: preview?.showcaseImage, accent: preview?.accent ?? "#171b18" };
           });
           setCatalog((currentCatalog) => {
             const currentIds = currentCatalog.map((car) => car.id).sort((a, b) => a - b).join(",");
@@ -590,10 +597,11 @@ export default function LandingPage() {
   const matchingListings = useMemo(() => catalog.filter((vehicle) => {
     const matchesCategory = category === "All cars" || vehicle.category === category;
     const matchesFuel = fuelFilter === "All fuels" || vehicle.fuelType?.toLowerCase() === fuelFilter.toLowerCase();
-    const searchable = [vehicle.name, vehicle.category, vehicle.location, vehicle.fuelType, vehicle.modelYear, vehicle.seats, vehicle.paintColor];
-    return matchesCategory && matchesFuel && fleetSearchMatches(searchable, query) && fleetSearchMatches([vehicle.location], location);
-  }), [catalog, category, fuelFilter, location, query]);
-  const fleetFilterKey = `${category}|${fuelFilter}|${location}|${query}`;
+    const matchesTransmission = transmissionFilter === "All transmissions" || vehicle.transmissionType === transmissionFilter;
+    const searchable = [vehicle.name, vehicle.category, vehicle.location, vehicle.fuelType, vehicle.transmissionType, vehicle.modelYear, vehicle.seats, vehicle.paintColor];
+    return matchesCategory && matchesFuel && matchesTransmission && fleetSearchMatches(searchable, query) && fleetSearchMatches([vehicle.location], location);
+  }), [catalog, category, fuelFilter, location, query, transmissionFilter]);
+  const fleetFilterKey = `${category}|${fuelFilter}|${transmissionFilter}|${location}|${query}`;
   const fleetPage = fleetPageState.key === fleetFilterKey ? fleetPageState.page : 1;
   const diversifiedListings = useMemo(() => {
     const fuelOrder = ["Petrol", "Diesel", "CNG", "EV", "Hybrid"];
@@ -675,7 +683,8 @@ export default function LandingPage() {
         <div className="fleet-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> THE GOOD GARAGE</p><h2>Find your <em>kind</em> of ride.</h2></div></div>
         <div className="fleet-toolbar"><div className="category-tabs" role="group" aria-label="Filter by car type">{categories.map((item) => <button className={`category-tab ${category === item ? "active" : ""}`} type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="fleet-search"><span aria-hidden="true">⌕</span><input aria-label="Search cars by model, type, fuel, city, year or seats" placeholder="Search models, cities, fuel or seats" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label></div>
         <div className="fuel-filter-tabs" role="group" aria-label="Filter by fuel type">{fuelFilters.map((item) => { const count = item === "All fuels" ? new Set(catalog.map((car) => `${car.name}:${car.fuelType}`)).size : new Set(catalog.filter((car) => car.fuelType?.toLowerCase() === item.toLowerCase()).map((car) => `${car.name}:${car.fuelType}`)).size; return <button className={`fuel-filter ${fuelFilter === item ? "active" : ""}`} type="button" key={item} aria-pressed={fuelFilter === item} onClick={() => setFuelFilter(item)}>{item}<span className="fuel-filter-count">{count}</span></button>; })}</div>
-        {!catalogLoaded ? <div className="vehicle-loading" role="status">Loading the demo fleet…</div> : shownVehicles.length > 0 ? <div className="vehicle-grid">{shownVehicles.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(vehicle.id)} onView={setSelectedVehicle} />)}</div> : <div className="empty-state"><span>⌕</span><h3>No rides found just yet</h3><p>Try another city or clear your filters to see the full fleet.</p><button className="text-link" type="button" onClick={() => { setQuery(""); setLocation(""); setCategory("All cars"); setFuelFilter("All fuels"); }}>Clear filters <ArrowIcon /></button></div>}
+        <div className="fuel-filter-tabs transmission-filter-tabs" role="group" aria-label="Filter by transmission">{transmissionFilters.map((item) => { const count = item === "All transmissions" ? new Set(catalog.filter((car) => car.transmissionType).map((car) => `${car.name}:${car.transmissionType}`)).size : new Set(catalog.filter((car) => car.transmissionType === item).map((car) => `${car.name}:${car.transmissionType}`)).size; return <button className={`fuel-filter ${transmissionFilter === item ? "active" : ""}`} type="button" key={item} aria-pressed={transmissionFilter === item} onClick={() => setTransmissionFilter(item)}>{item}<span className="fuel-filter-count">{count}</span></button>; })}</div>
+        {!catalogLoaded ? <div className="vehicle-loading" role="status">Loading the demo fleet…</div> : shownVehicles.length > 0 ? <div className="vehicle-grid">{shownVehicles.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(vehicle.id)} onView={setSelectedVehicle} />)}</div> : <div className="empty-state"><span>⌕</span><h3>No rides found just yet</h3><p>Try another city or clear your filters to see the full fleet.</p><button className="text-link" type="button" onClick={() => { setQuery(""); setLocation(""); setCategory("All cars"); setFuelFilter("All fuels"); setTransmissionFilter("All transmissions"); }}>Clear filters <ArrowIcon /></button></div>}
         {diversifiedListings.length > fleetPageSize ? <nav className="fleet-pagination" aria-label="Homepage fleet pages">
           <p aria-live="polite">Showing <strong>{(currentFleetPage - 1) * fleetPageSize + 1}–{Math.min(currentFleetPage * fleetPageSize, diversifiedListings.length)}</strong> of <strong>{diversifiedListings.length}</strong> cars</p>
           <div className="fleet-pagination-controls">

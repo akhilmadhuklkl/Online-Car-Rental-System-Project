@@ -1123,6 +1123,87 @@ class CustomerAccessApiTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         cache.clear()
 
+    def test_customer_cannot_read_or_change_another_customers_bookings(self):
+        location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="booking-owner-test-dealer@example.test")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        own_car = Car.objects.create(name="Own customer car", car_dealer=dealer, capacity="5", location=location, rent="1800")
+        other_car = Car.objects.create(name="Private customer car", car_dealer=dealer, capacity="5", location=location, rent="2200")
+        customer_user = User.objects.create_user(username="booking-isolation-customer@example.test")
+        other_user = User.objects.create_user(username="booking-isolation-other@example.test")
+        Customer.objects.create(user=customer_user, phone="9876543211", location=location, type="Customer")
+        Customer.objects.create(user=other_user, phone="9876543212", location=location, type="Customer")
+        today = timezone.localdate()
+        own_booking = Order.objects.create(
+            user=customer_user,
+            car_dealer=dealer,
+            car=own_car,
+            rent="3600",
+            daily_rate="1800",
+            days="2",
+            pickup_date=today + timedelta(days=12),
+            return_date=today + timedelta(days=14),
+        )
+        other_upcoming_booking = Order.objects.create(
+            user=other_user,
+            car_dealer=dealer,
+            car=other_car,
+            rent="4400",
+            daily_rate="2200",
+            days="2",
+            pickup_date=today + timedelta(days=5),
+            return_date=today + timedelta(days=7),
+        )
+        other_completed_booking = Order.objects.create(
+            user=other_user,
+            car_dealer=dealer,
+            car=other_car,
+            rent="4400",
+            daily_rate="2200",
+            days="2",
+            pickup_date=today - timedelta(days=7),
+            return_date=today - timedelta(days=5),
+            is_complete=True,
+        )
+
+        self.client.force_login(customer_user)
+        bookings_url = reverse("api_customer_bookings")
+        listed = self.client.get(bookings_url)
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual([booking["id"] for booking in listed.json()["bookings"]], [own_booking.pk])
+        self.assertNotIn(other_car.name, [booking["car"] for booking in listed.json()["bookings"]])
+
+        cancel_response = self.client.post(reverse("api_cancel_customer_booking", args=[other_upcoming_booking.pk]))
+        self.assertEqual(cancel_response.status_code, 404)
+        reschedule_response = self.client.post(
+            reverse("api_request_booking_reschedule", args=[other_upcoming_booking.pk]),
+            data=json.dumps({
+                "pickup_date": (today + timedelta(days=20)).isoformat(),
+                "return_date": (today + timedelta(days=23)).isoformat(),
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(reschedule_response.status_code, 404)
+        review_response = self.client.post(
+            reverse("api_submit_customer_review", args=[other_completed_booking.pk]),
+            data=json.dumps({
+                "display_name": "Not the renter",
+                "rating": 5,
+                "comment": "A valid review text for this rental.",
+                "publish_publicly": True,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(review_response.status_code, 404)
+
+        other_upcoming_booking.refresh_from_db()
+        self.assertFalse(other_upcoming_booking.is_cancelled)
+        self.assertIsNone(other_upcoming_booking.cancelled_at)
+        self.assertIsNone(other_upcoming_booking.requested_pickup_date)
+        self.assertEqual(other_upcoming_booking.reschedule_status, "")
+        self.assertFalse(BookingRescheduleRequest.objects.filter(order=other_upcoming_booking).exists())
+        self.assertFalse(CarReview.objects.filter(order=other_completed_booking).exists())
+
     def test_customer_can_book_and_cancel_a_car(self):
         dealer_location = Location.objects.create(city="Kochi")
         dealer_user = User.objects.create_user(username="dealer@example.test", password="DealerPass!842")

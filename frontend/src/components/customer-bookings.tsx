@@ -11,6 +11,7 @@ import { matchesCustomerFleetFilters } from "@/lib/fleet-filters";
 import { paginateFleet } from "@/lib/fleet-pagination";
 import { buildSingleCarBookingRequest } from "@/lib/booking-request";
 import { rentalDateError, validateRentalDates } from "@/lib/rental-dates";
+import { releaseSubmissionLock, tryAcquireSubmissionLock } from "@/lib/submission-lock";
 import { sortFleetCars, type FleetSortOrder } from "@/lib/fleet-sort";
 import { toggleComparedCar } from "@/lib/fleet-comparison";
 import { DEALER_RENTAL_TERMS_NOTE, DEMO_RENTAL_TERMS, DEMO_RENTAL_TERMS_NOTE } from "@/lib/rental-terms";
@@ -365,6 +366,7 @@ export default function CustomerBookings() {
   const [reschedulingId, setReschedulingId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const bookingSubmissionLock = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const hasSeenCustomerSession = useRef(false);
@@ -609,6 +611,7 @@ export default function CustomerBookings() {
     if (!selectedId) { setError("Choose an available car to continue."); return; }
     const bookingDates = validateRentalDates(pickupDate, returnDate, today || localDateISO());
     if (!bookingDates.valid) { setError(rentalDateError(bookingDates)); return; }
+    if (!tryAcquireSubmissionLock(bookingSubmissionLock)) return;
     if (!reviewing) {
       setSubmitting(true); setError("");
       try {
@@ -620,7 +623,7 @@ export default function CustomerBookings() {
         setReviewing(true);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "We could not check those dates. Please try again.");
-      } finally { setSubmitting(false); }
+      } finally { setSubmitting(false); releaseSubmissionLock(bookingSubmissionLock); }
       return;
     }
     setSubmitting(true); setError(""); setNotice("");
@@ -636,7 +639,7 @@ export default function CustomerBookings() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "We could not place this booking.");
       await refresh().catch(() => undefined);
-    } finally { setSubmitting(false); }
+    } finally { setSubmitting(false); releaseSubmissionLock(bookingSubmissionLock); }
   }
 
   async function logout() {

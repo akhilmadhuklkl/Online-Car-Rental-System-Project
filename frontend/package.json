@@ -15,7 +15,8 @@
     "test:filters": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/fleet-filters.test.mjs",
     "test:pagination": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/fleet-pagination.test.mjs",
     "test:booking-request": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/booking-request.test.mjs",
-    "test:rental-dates": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/rental-dates.test.mjs"
+    "test:rental-dates": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/rental-dates.test.mjs",
+    "test:booking-submission": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/submission-lock.test.mjs"
   },
   "dependencies": {
     "next": "16.5.3",

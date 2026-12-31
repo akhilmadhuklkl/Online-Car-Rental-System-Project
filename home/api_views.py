@@ -457,7 +457,7 @@ def assistant_chat(request):
 def customer_signup_api(request):
     if _customer_signup_is_limited(request):
         return JsonResponse({
-            "error": "Too many sign-up attempts from this network. Please wait a little while and try again.",
+            "error": "Too many sign-up attempts from this network. Please wait 15 minutes before trying again.",
         }, status=429)
     data = _json_body(request)
     if data is None:
@@ -582,7 +582,7 @@ def customer_login_api(request):
     if not identity or not password:
         return JsonResponse({"error": "Enter your email or username and password."}, status=400)
     if len(identity) > 150 or _customer_login_is_limited(request, identity):
-        return JsonResponse({"error": "Too many sign-in attempts. Wait a little while and try again."}, status=429)
+        return JsonResponse({"error": "Too many sign-in attempts. Please wait 15 minutes before trying again."}, status=429)
     username = identity
     if "@" in identity:
         user = User.objects.filter(email__iexact=identity).first()

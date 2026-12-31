@@ -1120,6 +1120,7 @@ class CustomerAccessApiTests(TestCase):
 
         self.assertEqual(limited.status_code, 429)
         self.assertIn("Too many sign-in attempts", limited.json()["error"])
+        self.assertIn("15 minutes", limited.json()["error"])
         cache.clear()
 
     def test_customer_login_rate_limit_is_shared_across_client_sessions(self):
@@ -1150,6 +1151,7 @@ class CustomerAccessApiTests(TestCase):
         limited = Client().post(url, data=json.dumps({}), content_type="application/json")
         self.assertEqual(limited.status_code, 429)
         self.assertIn("Too many sign-up attempts", limited.json()["error"])
+        self.assertIn("15 minutes", limited.json()["error"])
         self.assertFalse(User.objects.filter(username__endswith="@example.test").exists())
 
         cache.clear()

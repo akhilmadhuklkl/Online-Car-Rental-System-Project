@@ -17,6 +17,9 @@ type AuthFieldErrors = Partial<Record<AuthField, string>>;
 export default function AuthScreen({ audience, mode, sessionExpired = false }: AuthScreenProps) {
   const router = useRouter();
   const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(false);
+  const [showVerificationRecovery, setShowVerificationRecovery] = useState(false);
+  const [emailConflict, setEmailConflict] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [showPassword, setShowPassword] = useState(false);
@@ -32,6 +35,9 @@ export default function AuthScreen({ audience, mode, sessionExpired = false }: A
     const form = event.currentTarget;
     const formData = new FormData(form);
     setMessage("");
+    setMessageIsError(false);
+    setShowVerificationRecovery(false);
+    setEmailConflict(false);
     setFieldErrors({});
     if (signup && !isHost) {
       const errors: AuthFieldErrors = {};
@@ -67,6 +73,7 @@ export default function AuthScreen({ audience, mode, sessionExpired = false }: A
       delete next[field];
       return next;
     });
+    if (field === "email") setEmailConflict(false);
   }
 
   async function signIn(form: FormData) {
@@ -75,7 +82,8 @@ export default function AuthScreen({ audience, mode, sessionExpired = false }: A
     try {
       const csrfResponse = await fetch("/api/backend-proxy/api/csrf", { credentials: "same-origin" });
       if (!csrfResponse.ok) throw new Error("The account service is unavailable. Please try again.");
-      const csrf = await csrfResponse.json();
+      const csrf = await csrfResponse.json().catch(() => null);
+      if (!csrf?.csrfToken) throw new Error("We couldn’t prepare a secure sign-in. Refresh the page and try again.");
       const path = isHost ? "dealer/login" : signup ? "customer/signup" : "customer/login";
       const payload = signup
         ? { name: form.get("name"), email: form.get("email"), password: form.get("password"), phone: form.get("phone"), city: form.get("city") }
@@ -86,8 +94,12 @@ export default function AuthScreen({ audience, mode, sessionExpired = false }: A
         headers: { "Content-Type": "application/json", "X-CSRFToken": csrf.csrfToken },
         body: JSON.stringify(payload),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Unable to continue. Please try again.");
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const failure = new Error(result.error ?? "We couldn’t complete that request. Please try again.") as Error & { status?: number };
+        failure.status = response.status;
+        throw failure;
+      }
       if (isHost) {
         router.push("/dealer/dashboard");
       } else if (signup) {
@@ -114,7 +126,21 @@ export default function AuthScreen({ audience, mode, sessionExpired = false }: A
         router.replace(`/customer/bookings${bookingDetails.size ? `?${bookingDetails.toString()}` : ""}`);
       }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Unable to reach the sign-in service. Try again.";
+      const status = error instanceof Error && "status" in error ? Number(error.status) : undefined;
+      const errorMessage = error instanceof TypeError
+        ? "We couldn’t reach the account service. Check your connection and try again."
+        : error instanceof Error ? error.message : "We couldn’t reach the account service. Check your connection and try again.";
+      if (!signup && !isHost && status === 401) {
+        setMessage("We couldn’t sign you in. Check your email and password. If you just signed up, verify your email first.");
+        setMessageIsError(true);
+        setShowVerificationRecovery(true);
+        return;
+      }
+      if (signup && !isHost && status === 409) {
+        setFieldErrors({ email: "This email already has a Rove account. Log in or use a different email." });
+        setEmailConflict(true);
+        return;
+      }
       const normalizedError = errorMessage.toLowerCase();
       const errorField = signup && !isHost
         ? normalizedError.includes("email") || normalizedError.includes("account with that") ? "email"
@@ -129,6 +155,7 @@ export default function AuthScreen({ audience, mode, sessionExpired = false }: A
         setMessage("");
       } else {
         setMessage(errorMessage);
+        setMessageIsError(true);
       }
     } finally {
       setSubmitting(false);
@@ -147,13 +174,14 @@ export default function AuthScreen({ audience, mode, sessionExpired = false }: A
         {sessionExpired && !isHost && !signup ? <p className="auth-message" role="status">Your session expired. Please sign in again to continue.</p> : null}
         {isHost && signup ? null : <form className="auth-form" onSubmit={submit} noValidate={signup && !isHost}>
           {signup ? <label>Full name<input name="name" autoComplete="name" required maxLength={150} placeholder="Your name" aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? "auth-name-error" : undefined} onChange={() => clearFieldError("name")} />{fieldErrors.name ? <span className="auth-field-error" id="auth-name-error" role="alert">{fieldErrors.name}</span> : null}</label> : null}
-          <label>{isHost ? "Email or username" : "Email address"}<input name="email" type={isHost ? "text" : "email"} autoComplete={signup ? "email" : "username"} required placeholder={isHost ? "Your dealer login" : "you@example.com"} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "auth-email-error" : undefined} onChange={() => clearFieldError("email")} />{fieldErrors.email ? <span className="auth-field-error" id="auth-email-error" role="alert">{fieldErrors.email}</span> : null}</label>
+          <label>{isHost ? "Email or username" : "Email address"}<input name="email" type={isHost ? "text" : "email"} autoComplete={signup ? "email" : "username"} required placeholder={isHost ? "Your dealer login" : "you@example.com"} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "auth-email-error" : undefined} onChange={() => clearFieldError("email")} />{fieldErrors.email ? <span className="auth-field-error" id="auth-email-error" role="alert">{fieldErrors.email}</span> : null}{emailConflict ? <span className="auth-field-hint">Already registered? <Link href="/customer/login">Log in to your account</Link>.</span> : null}</label>
           {signup && !isHost ? <><label>Phone number<input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={24} required placeholder="10-digit mobile number" aria-invalid={Boolean(fieldErrors.phone)} aria-describedby={fieldErrors.phone ? "auth-phone-error" : "auth-phone-hint"} onChange={() => clearFieldError("phone")} />{fieldErrors.phone ? <span className="auth-field-error" id="auth-phone-error" role="alert">{fieldErrors.phone}</span> : <span className="auth-field-hint" id="auth-phone-hint">10 digits. Spaces and hyphens are allowed.</span>}</label><label>City<input name="city" autoComplete="address-level2" required maxLength={50} placeholder="Your city" aria-invalid={Boolean(fieldErrors.city)} aria-describedby={fieldErrors.city ? "auth-city-error" : undefined} onChange={() => clearFieldError("city")} />{fieldErrors.city ? <span className="auth-field-error" id="auth-city-error" role="alert">{fieldErrors.city}</span> : null}</label></> : null}
           <label>Password<div className="auth-password-field"><input name="password" type={showPassword ? "text" : "password"} autoComplete={signup ? "new-password" : "current-password"} required minLength={8} placeholder={signup ? "Create a password" : "Enter your password"} aria-invalid={Boolean(fieldErrors.password)} aria-describedby={`${signup && !isHost ? "auth-password-hint " : ""}${fieldErrors.password ? "auth-password-error" : ""}`.trim() || undefined} onChange={() => clearFieldError("password")} /><button className="auth-password-toggle" type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? "Hide" : "Show"}</button></div>{signup && !isHost ? <span className="auth-field-hint" id="auth-password-hint">Use at least 8 characters. Avoid common passwords and personal details.</span> : null}{fieldErrors.password ? <span className="auth-field-error" id="auth-password-error" role="alert">{fieldErrors.password}</span> : null}</label>
           {!signup && !isHost ? <Link className="auth-forgot" href="/customer/password-reset">Forgot password?</Link> : null}
           <button className="button button-dark" type="submit" disabled={!canAuthenticate || submitting}>{submitting ? signup ? "Creating account…" : "Signing in…" : isHost ? "Dealer sign in" : signup ? "Create account" : "Log in"}</button>
         </form>}
-        {message ? <p className="auth-message" role="status">{message}</p> : null}
+        {message ? <p className={`auth-message${messageIsError ? " is-error" : ""}`} role={messageIsError ? "alert" : "status"}>{message}</p> : null}
+        {showVerificationRecovery ? <p className="auth-recovery-guidance">Newly signed up or missing the email? <Link href="/customer/verify-email">Resend the verification link</Link>.</p> : null}
         {isHost ? <p className="auth-switch">Dealer access is managed by the Rove owner.</p> : <p className="auth-switch">{signup ? "Already have an account?" : "New to Rove?"} <a href={`/customer/${signup ? "login" : "signup"}`}>{signup ? "Log in" : "Create an account"}</a></p>}
         <Link className="auth-home" href="/">← Back to exploring</Link>
       </section>

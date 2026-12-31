@@ -314,7 +314,10 @@ main { overflow: hidden; }
 .auth-form input:focus-visible { outline: 2px solid #a9c76b; outline-offset: 2px; }
 .auth-form .button { margin-top: 4px; }
 .auth-message { padding: 12px; background: #f4f5ee; color: #4c6044; font-size: 11px; line-height: 1.6; }
+.auth-message.is-error { background: #f8eeeb; color: #7c342a; border-left: 2px solid #c66a59; }
 .auth-reset-error { padding: 12px; background: #2b1715; color: #ffb3a7; border-left: 2px solid #e18473; font-size: 11px; line-height: 1.6; }
+.auth-recovery-guidance { margin: -7px 0 0; padding: 10px 12px; border: 1px solid #dfe3d7; color: #646e5f; font-size: 10px; line-height: 1.55; }
+.auth-recovery-guidance a, .auth-field-hint a { color: #40593e; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .auth-switch, .auth-home { color: #72796f; font-size: 11px; }
 .auth-switch { margin: 21px 0 16px; }
 .auth-switch a { color: #40593e; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
@@ -598,6 +601,9 @@ body { font-family: "Rove Poppins", Poppins, Arial, sans-serif; }
 .auth-field-error { color: #ffb3a7; }
 .auth-form input[aria-invalid="true"] { border-color: #e18473; }
 .auth-message { background: #1a2418; color: #d5ff9c; border-left: 2px solid #b8ff36; }
+.auth-message.is-error { background: #2b1715; color: #ffb3a7; border-left-color: #e18473; }
+.auth-recovery-guidance { border-color: #414b42; color: #b8c2b6; background: #0b0e0c; }
+.auth-recovery-guidance a, .auth-field-hint a { color: #caff79; }
 .auth-switch a { color: #caff79; }
 .auth-forgot { color: #caff79; }
 .auth-footnote { color: #a8b0a6; }

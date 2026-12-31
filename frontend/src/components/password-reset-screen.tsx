@@ -25,7 +25,8 @@ export default function PasswordResetScreen({ mode, uid = "", token = "" }: Pass
     try {
       const csrfResponse = await fetch("/api/backend-proxy/api/csrf", { credentials: "same-origin" });
       if (!csrfResponse.ok) throw new Error("The account service is unavailable. Please try again.");
-      const csrf = await csrfResponse.json();
+      const csrf = await csrfResponse.json().catch(() => null);
+      if (!csrf?.csrfToken) throw new Error("We couldn’t prepare a secure account request. Refresh the page and try again.");
       const endpoint = mode === "request" ? "request" : "confirm";
       const payload = mode === "request"
         ? { email: form.get("email") }
@@ -36,12 +37,14 @@ export default function PasswordResetScreen({ mode, uid = "", token = "" }: Pass
         headers: { "Content-Type": "application/json", "X-CSRFToken": csrf.csrfToken },
         body: JSON.stringify(payload),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? "Unable to continue. Please try again.");
       setMessage(result.message ?? "If an account with that email exists, we’ll send a password-reset link shortly.");
       if (mode === "confirm") setComplete(true);
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Unable to reach the account service. Please try again.");
+      setError(submitError instanceof TypeError
+        ? "We couldn’t reach the account service. Check your connection and try again."
+        : submitError instanceof Error ? submitError.message : "We couldn’t reach the account service. Check your connection and try again.");
     } finally {
       setSubmitting(false);
     }
@@ -60,6 +63,7 @@ export default function PasswordResetScreen({ mode, uid = "", token = "" }: Pass
         </form> : null}
         {message ? <p className="auth-message" role="status">{message}</p> : null}
         {error ? <p className="auth-reset-error" role="alert">{error}</p> : null}
+        {error && mode === "confirm" ? <p className="auth-recovery-guidance">If the reset link has expired, <Link href="/customer/password-reset">request a fresh link</Link>.</p> : null}
         <p className="auth-switch"><Link href="/customer/login">Back to customer log in</Link></p>
       </section>
       <p className="auth-footnote">A calmer way to find your next drive.</p>

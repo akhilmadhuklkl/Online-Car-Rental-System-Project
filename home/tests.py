@@ -447,6 +447,130 @@ class PublicFleetApiTests(TestCase):
 
 
 class CustomerAccessApiTests(TestCase):
+    def test_customer_authentication_endpoints_require_csrf_tokens(self):
+        cache.clear()
+        client = Client(enforce_csrf_checks=True)
+        protected_posts = (
+            "api_customer_signup",
+            "api_customer_login",
+            "api_customer_password_reset_request",
+            "api_customer_email_verification_resend",
+            "api_customer_email_verification_confirm",
+        )
+        for route_name in protected_posts:
+            with self.subTest(route_name=route_name):
+                response = client.post(
+                    reverse(route_name),
+                    data=json.dumps({}),
+                    content_type="application/json",
+                )
+                self.assertEqual(response.status_code, 403)
+
+        csrf_response = client.get(reverse("api_csrf"))
+        self.assertEqual(csrf_response.status_code, 200)
+        csrf_token = csrf_response.json()["csrfToken"]
+        self.assertIn("csrftoken", client.cookies)
+        headers = {"HTTP_X_CSRFTOKEN": csrf_token}
+
+        signup_response = client.post(
+            reverse("api_customer_signup"),
+            data=json.dumps({}),
+            content_type="application/json",
+            **headers,
+        )
+        login_response = client.post(
+            reverse("api_customer_login"),
+            data=json.dumps({}),
+            content_type="application/json",
+            **headers,
+        )
+        reset_response = client.post(
+            reverse("api_customer_password_reset_request"),
+            data=json.dumps({"email": "not-an-email"}),
+            content_type="application/json",
+            **headers,
+        )
+        self.assertEqual(signup_response.status_code, 400)
+        self.assertEqual(login_response.status_code, 400)
+        self.assertEqual(reset_response.status_code, 200)
+        cache.clear()
+
+    def test_authenticated_customer_mutations_require_csrf_and_valid_token_is_accepted(self):
+        location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="csrf-customer-dealer@example.test")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        car = Car.objects.create(name="CSRF test car", car_dealer=dealer, capacity="5", location=location, rent="1800")
+        customer_user = User.objects.create_user(
+            username="csrf-customer@example.test",
+            email="csrf-customer@example.test",
+            password="CustomerPass!842",
+            first_name="CSRF",
+            last_name="Customer",
+        )
+        Customer.objects.create(user=customer_user, phone="9876543211", location=location, type="Customer")
+        other_car = Car.objects.create(name="CSRF completed car", car_dealer=dealer, capacity="5", location=location, rent="2200")
+        today = timezone.localdate()
+        upcoming = Order.objects.create(
+            user=customer_user,
+            car_dealer=dealer,
+            car=car,
+            rent="3600",
+            daily_rate="1800",
+            days="2",
+            pickup_date=today + timedelta(days=8),
+            return_date=today + timedelta(days=10),
+        )
+        completed = Order.objects.create(
+            user=customer_user,
+            car_dealer=dealer,
+            car=other_car,
+            rent="4400",
+            daily_rate="2200",
+            days="2",
+            pickup_date=today - timedelta(days=5),
+            return_date=today - timedelta(days=3),
+            is_complete=True,
+        )
+        deletion_request = CustomerAccountDeletionRequest.objects.create(user=customer_user)
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(customer_user)
+
+        post_json = json.dumps({})
+        mutations = (
+            ("PATCH", reverse("api_customer_profile")),
+            ("POST", reverse("api_customer_bookings")),
+            ("POST", reverse("api_cancel_customer_booking", args=[upcoming.pk])),
+            ("POST", reverse("api_request_booking_reschedule", args=[upcoming.pk])),
+            ("POST", reverse("api_submit_customer_review", args=[completed.pk])),
+            ("POST", reverse("api_customer_account_deletion_request")),
+            ("DELETE", reverse("api_customer_account_deletion_request")),
+            ("POST", reverse("api_customer_logout")),
+        )
+        for method, url in mutations:
+            with self.subTest(method=method, url=url):
+                response = client.generic(method, url, data=post_json, content_type="application/json")
+                self.assertEqual(response.status_code, 403)
+
+        csrf_response = client.get(reverse("api_csrf"))
+        self.assertEqual(csrf_response.status_code, 200)
+        csrf_token = csrf_response.json()["csrfToken"]
+        profile_response = client.patch(
+            reverse("api_customer_profile"),
+            data=json.dumps({"name": "CSRF Customer Updated", "phone": "9876543213", "city": "Kochi"}),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(profile_response.status_code, 200)
+        self.assertEqual(profile_response.json()["customer"]["phone"], "9876543213")
+        self.assertTrue(client.get(reverse("api_customer_session")).json()["authenticated"])
+
+        upcoming.refresh_from_db()
+        self.assertFalse(upcoming.is_cancelled)
+        self.assertEqual(upcoming.reschedule_status, "")
+        self.assertFalse(BookingRescheduleRequest.objects.filter(order=upcoming).exists())
+        self.assertFalse(CarReview.objects.filter(order=completed).exists())
+        self.assertEqual(CustomerAccountDeletionRequest.objects.get(pk=deletion_request.pk).status, "pending")
+
     def test_customer_can_request_review_and_withdraw_only_their_own_account_deletion_request(self):
         location = Location.objects.create(city="Kochi")
         owner_user = User.objects.create_user(

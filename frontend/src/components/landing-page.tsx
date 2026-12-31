@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import RoveAssistant from "./rove-assistant";
 import VehicleImage, { VehicleStudioImage } from "./vehicle-image";
 import { getFleetStudioVisual } from "@/lib/fleet-visuals";
+import { fleetSearchMatches } from "@/lib/fleet-search";
 
 type VehicleCategory = "SUV" | "Sedan" | "Compact" | "Premium";
 type FuelFilter = "All fuels" | "Petrol" | "Diesel" | "CNG" | "EV" | "Hybrid";
@@ -589,8 +590,8 @@ export default function LandingPage() {
   const matchingListings = useMemo(() => catalog.filter((vehicle) => {
     const matchesCategory = category === "All cars" || vehicle.category === category;
     const matchesFuel = fuelFilter === "All fuels" || vehicle.fuelType?.toLowerCase() === fuelFilter.toLowerCase();
-    const searchable = `${vehicle.name} ${vehicle.category} ${vehicle.location}`.toLowerCase();
-    return matchesCategory && matchesFuel && searchable.includes(query.trim().toLowerCase()) && (!location.trim() || vehicle.location.toLowerCase().includes(location.trim().toLowerCase()));
+    const searchable = [vehicle.name, vehicle.category, vehicle.location, vehicle.fuelType, vehicle.modelYear, vehicle.seats, vehicle.paintColor];
+    return matchesCategory && matchesFuel && fleetSearchMatches(searchable, query) && fleetSearchMatches([vehicle.location], location);
   }), [catalog, category, fuelFilter, location, query]);
   const fleetFilterKey = `${category}|${fuelFilter}|${location}|${query}`;
   const fleetPage = fleetPageState.key === fleetFilterKey ? fleetPageState.page : 1;
@@ -672,7 +673,7 @@ export default function LandingPage() {
 
       <section className="fleet-section" id="fleet">
         <div className="fleet-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> THE GOOD GARAGE</p><h2>Find your <em>kind</em> of ride.</h2></div></div>
-        <div className="fleet-toolbar"><div className="category-tabs" role="group" aria-label="Filter by car type">{categories.map((item) => <button className={`category-tab ${category === item ? "active" : ""}`} type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="fleet-search"><span aria-hidden="true">⌕</span><input aria-label="Search cars by name, type or city" placeholder="Search cars or cities" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label></div>
+        <div className="fleet-toolbar"><div className="category-tabs" role="group" aria-label="Filter by car type">{categories.map((item) => <button className={`category-tab ${category === item ? "active" : ""}`} type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="fleet-search"><span aria-hidden="true">⌕</span><input aria-label="Search cars by model, type, fuel, city, year or seats" placeholder="Search models, cities, fuel or seats" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label></div>
         <div className="fuel-filter-tabs" role="group" aria-label="Filter by fuel type">{fuelFilters.map((item) => { const count = item === "All fuels" ? new Set(catalog.map((car) => `${car.name}:${car.fuelType}`)).size : new Set(catalog.filter((car) => car.fuelType?.toLowerCase() === item.toLowerCase()).map((car) => `${car.name}:${car.fuelType}`)).size; return <button className={`fuel-filter ${fuelFilter === item ? "active" : ""}`} type="button" key={item} aria-pressed={fuelFilter === item} onClick={() => setFuelFilter(item)}>{item}<span className="fuel-filter-count">{count}</span></button>; })}</div>
         {!catalogLoaded ? <div className="vehicle-loading" role="status">Loading the demo fleet…</div> : shownVehicles.length > 0 ? <div className="vehicle-grid">{shownVehicles.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} isBooked={currentAvailableIds !== null && !currentAvailableIds.has(vehicle.id)} onView={setSelectedVehicle} />)}</div> : <div className="empty-state"><span>⌕</span><h3>No rides found just yet</h3><p>Try another city or clear your filters to see the full fleet.</p><button className="text-link" type="button" onClick={() => { setQuery(""); setLocation(""); setCategory("All cars"); setFuelFilter("All fuels"); }}>Clear filters <ArrowIcon /></button></div>}
         {diversifiedListings.length > fleetPageSize ? <nav className="fleet-pagination" aria-label="Homepage fleet pages">

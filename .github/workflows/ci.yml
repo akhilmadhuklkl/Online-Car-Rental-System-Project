@@ -68,6 +68,10 @@ jobs:
         working-directory: frontend
         run: npm run lint
 
+      - name: Test fleet search matching
+        working-directory: frontend
+        run: npm run test:search
+
       - name: Build frontend
         working-directory: frontend
         run: npm run build

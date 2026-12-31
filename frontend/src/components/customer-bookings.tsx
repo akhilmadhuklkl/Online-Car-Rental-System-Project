@@ -7,6 +7,7 @@ import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 import { customerPhoneError, normalizeCustomerPhone } from "@/lib/customer-phone";
 import CustomerDataNotice from "@/components/customer-data-notice";
 import VehicleImage, { VehicleStudioImage } from "@/components/vehicle-image";
+import { fleetSearchMatches } from "@/lib/fleet-search";
 import "./customer-profile.css";
 
 type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null; paint_color?: string; is_demo?: boolean };
@@ -419,10 +420,9 @@ export default function CustomerBookings() {
   }, [pickupDate, returnDate, today]);
 
   const selectedCar = cars.find((car) => String(car.id) === selectedId);
-  const normalizedCarSearch = carSearch.trim().toLowerCase();
   const cityOptions = [...new Set(cars.map((car) => car.city).filter(Boolean))].sort((left, right) => left.localeCompare(right));
   const filteredCars = cars.filter((car) => {
-    const searchMatch = !normalizedCarSearch || `${car.name} ${car.city} ${car.fuel_type ?? ""} ${car.model_year ?? ""} ${car.capacity}`.toLowerCase().includes(normalizedCarSearch);
+    const searchMatch = fleetSearchMatches([car.name, car.city, car.fuel_type, car.model_year, car.capacity, car.paint_color], carSearch);
     const fuelMatch = fuelFilter === "all" || (car.fuel_type ?? "").toLowerCase() === fuelFilter;
     const cityMatch = cityFilter === "all" || car.city === cityFilter;
     const seats = Number.parseInt(car.capacity, 10) || 0;

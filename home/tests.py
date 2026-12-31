@@ -1016,6 +1016,23 @@ class CustomerAccessApiTests(TestCase):
         self.assertEqual(limited.status_code, 429)
         cache.clear()
 
+    def test_customer_signup_rate_limit_is_shared_across_clients_and_resets_when_cleared(self):
+        cache.clear()
+        url = reverse("api_customer_signup")
+        for _ in range(10):
+            response = self.client.post(url, data=json.dumps({}), content_type="application/json")
+            self.assertEqual(response.status_code, 400)
+
+        limited = Client().post(url, data=json.dumps({}), content_type="application/json")
+        self.assertEqual(limited.status_code, 429)
+        self.assertIn("Too many sign-up attempts", limited.json()["error"])
+        self.assertFalse(User.objects.filter(username__endswith="@example.test").exists())
+
+        cache.clear()
+        fresh_attempt = Client().post(url, data=json.dumps({}), content_type="application/json")
+        self.assertEqual(fresh_attempt.status_code, 400)
+        cache.clear()
+
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         DEFAULT_FROM_EMAIL="notifications@rove.test",

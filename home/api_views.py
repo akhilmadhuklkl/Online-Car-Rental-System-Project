@@ -38,6 +38,8 @@ CUSTOMER_PASSWORD_RESET_WINDOW_SECONDS = 15 * 60
 CUSTOMER_LOGIN_IDENTITY_LIMIT = 8
 CUSTOMER_LOGIN_IP_LIMIT = 30
 CUSTOMER_LOGIN_WINDOW_SECONDS = 15 * 60
+CUSTOMER_SIGNUP_IP_LIMIT = 10
+CUSTOMER_SIGNUP_WINDOW_SECONDS = 15 * 60
 CUSTOMER_EMAIL_VERIFICATION_RESEND_LIMIT = 5
 CUSTOMER_EMAIL_VERIFICATION_RESEND_WINDOW_SECONDS = 60 * 60
 
@@ -90,6 +92,22 @@ def _customer_login_is_limited(request, identity):
         except ValueError:
             limited = not cache.add(key, 1, timeout=CUSTOMER_LOGIN_WINDOW_SECONDS) or limited
     return limited
+
+
+def _customer_signup_is_limited(request):
+    client_address = request.META.get("REMOTE_ADDR", "unknown")
+    digest = hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        client_address.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    key = f"rove-customer-signup:ip:{digest}"
+    if cache.add(key, 1, timeout=CUSTOMER_SIGNUP_WINDOW_SECONDS):
+        return False
+    try:
+        return cache.incr(key) > CUSTOMER_SIGNUP_IP_LIMIT
+    except ValueError:
+        return not cache.add(key, 1, timeout=CUSTOMER_SIGNUP_WINDOW_SECONDS)
 
 
 def _customer_email_verification_resend_is_limited(request, email):
@@ -437,6 +455,10 @@ def assistant_chat(request):
 
 @require_POST
 def customer_signup_api(request):
+    if _customer_signup_is_limited(request):
+        return JsonResponse({
+            "error": "Too many sign-up attempts from this network. Please wait a little while and try again.",
+        }, status=429)
     data = _json_body(request)
     if data is None:
         return JsonResponse({"error": "Enter valid account details."}, status=400)

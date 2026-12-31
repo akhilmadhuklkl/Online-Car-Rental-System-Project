@@ -323,6 +323,11 @@ class PortfolioFleetCatalogTests(SimpleTestCase):
         current_year = timezone.localdate().year
 
         self.assertSetEqual(set(catalog["cities"]), expected_cities)
+        allowed_paint_colors = {
+            "Red", "Silver", "Blue", "White", "Bronze", "Dark green", "Charcoal",
+            "Maroon", "Teal", "Yellow", "Cyan", "Orange",
+        }
+        self.assertSetEqual(set(catalog["model_paint_colors"]), {model[0] for model in catalog["models"]})
         for model in catalog["models"]:
             slug, name, year, fuel_type, body_style, seats, _daily_rate, _image_key = model
             with self.subTest(model=slug):
@@ -334,6 +339,7 @@ class PortfolioFleetCatalogTests(SimpleTestCase):
                 self.assertLessEqual(year, current_year)
                 self.assertIn(fuel_type, allowed_fuel_types)
                 self.assertTrue(body_style.strip())
+                self.assertIn(catalog["model_paint_colors"][slug], allowed_paint_colors)
                 self.assertIsInstance(seats, int)
                 self.assertGreaterEqual(seats, 2)
                 self.assertLessEqual(seats, 9)
@@ -370,6 +376,7 @@ class PortfolioFleetDatabaseTests(TestCase):
                 "fuel_type": model[3],
                 "capacity": str(model[5]),
                 "city": city,
+                "paint_color": catalog["model_paint_colors"][model[0]],
             }
             for model in catalog["models"]
             for city in catalog["cities"]
@@ -385,6 +392,7 @@ class PortfolioFleetDatabaseTests(TestCase):
                 self.assertEqual(car.capacity, expected_row["capacity"])
                 self.assertIsNotNone(car.location)
                 self.assertEqual(car.location.city, expected_row["city"])
+                self.assertEqual(car.paint_color, expected_row["paint_color"])
 
 
 class AssistantFleetContextTests(TestCase):
@@ -470,6 +478,7 @@ class PublicFleetApiTests(TestCase):
             location=car_location,
             rent="1800",
             fuel_type="Petrol",
+            paint_color="Orange",
             image_url="https://example.test/demo-car.png",
             is_demo=True,
         )
@@ -482,6 +491,7 @@ class PublicFleetApiTests(TestCase):
         self.assertEqual(car["city"], "Kochi")
         self.assertEqual(car["image"], "https://example.test/demo-car.png")
         self.assertEqual(car["fuel_type"], "Petrol")
+        self.assertEqual(car["paint_color"], "Orange")
         self.assertTrue(car["is_demo"])
 
     def test_public_fleet_marks_dealer_listings_as_non_demo(self):
@@ -495,6 +505,7 @@ class PublicFleetApiTests(TestCase):
             location=location,
             rent="2200",
             fuel_type="Diesel",
+            paint_color="Silver",
         )
 
         response = self.client.get(reverse("api_public_cars"))
@@ -502,6 +513,7 @@ class PublicFleetApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         car = next(item for item in response.json()["cars"] if item["name"] == "Dealer-listed sedan")
         self.assertFalse(car["is_demo"])
+        self.assertEqual(car["paint_color"], "Silver")
 
     def test_public_car_history_shows_only_anonymized_completed_rental_timeline(self):
         location = Location.objects.create(city="Kochi")

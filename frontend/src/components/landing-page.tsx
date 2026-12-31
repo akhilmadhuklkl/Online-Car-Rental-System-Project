@@ -24,6 +24,7 @@ type Vehicle = {
   imageAttributionUrl?: string;
   imageIsIllustrative?: boolean;
   isDemo: boolean;
+  paintColor?: string;
   showcaseImage?: string;
   studioImage?: string;
   studioPosition?: string;
@@ -436,6 +437,7 @@ function VehicleDetailsModal({ vehicle, isBooked, availabilityChecked, pickupDat
               <div><span>SEATS</span><strong>{vehicle.seats} passengers</strong></div>
               <div><span>POWER</span><strong>{vehicle.fuelType || "Not listed"}</strong></div>
               <div><span>PICK-UP CITY</span><strong>{vehicle.location}</strong></div>
+              {vehicle.paintColor ? <div><span>{vehicle.isDemo ? "ILLUSTRATIVE PAINT" : "PAINT COLOR"}</span><strong>{vehicle.paintColor}</strong></div> : null}
             </div>
           </section>
           <section className="vehicle-detail-history" aria-labelledby="vehicle-history-heading">
@@ -488,6 +490,7 @@ function VehicleCard({ vehicle, isBooked = false, onView }: { vehicle: Vehicle; 
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3" /><path d="M5.5 20v-2.2a6.5 6.5 0 0 1 13 0V20" /></svg>{vehicle.seats} seats</span>
           {vehicle.fuelType ? <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5.5 13h5l-1 8 9-12h-5l1-6Z" /></svg>{vehicle.fuelType}</span> : null}
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>{vehicle.location}</span>
+          {vehicle.paintColor ? <span className="vehicle-paint-color">Paint · {vehicle.paintColor}{vehicle.isDemo ? " · sample" : ""}</span> : null}
         </div>
         {isBooked ? <span className="vehicle-book-cta is-unavailable" aria-disabled="true">Booked for these dates</span> : <button className="vehicle-book-cta" type="button" onClick={() => onView(vehicle)}>View car <ArrowIcon /></button>}
         {!vehicle.studioImage && vehicle.imageCredit && vehicle.imageSourceUrl ? <span className="photo-credit">Photo: <a href={vehicle.imageSourceUrl} target="_blank" rel="noreferrer">{vehicle.imageCredit} · {vehicle.imageLicense}</a>{vehicle.imageAttributionUrl ? <> · <a href={vehicle.imageAttributionUrl} target="_blank" rel="noreferrer">license</a></> : null}{vehicle.imageIsIllustrative ? " · representative" : ""}</span> : null}
@@ -532,7 +535,7 @@ export default function LandingPage() {
     const loadFleet = () => {
       void fetch("/api/backend-proxy/api/cars", { cache: "no-store" })
         .then((response) => response.ok ? response.json() : Promise.reject(new Error("Fleet unavailable")))
-        .then((result: { cars: Array<{ id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null; is_demo?: boolean; image_credit?: string; image_license?: string; image_source_url?: string; image_attribution_url?: string; image_is_illustrative?: boolean }> }) => {
+        .then((result: { cars: Array<{ id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null; paint_color?: string; is_demo?: boolean; image_credit?: string; image_license?: string; image_source_url?: string; image_attribution_url?: string; image_is_illustrative?: boolean }> }) => {
           if (!active) return;
           if (!Array.isArray(result.cars)) { setCatalog([]); setCatalogLoaded(true); return; }
           const nextCatalog = result.cars.map((car) => {
@@ -541,7 +544,7 @@ export default function LandingPage() {
             const category = getVehicleCategory(car.name);
             const city = car.city || "Kerala";
             const studio = car.is_demo ? getFleetStudioVisual(car.name, car.fuel_type, city) : null;
-            return { id: car.id, name: car.name, category, location: city, seats, price: Number.parseInt(car.rent, 10) || 0, image: car.image ?? preview?.image ?? "", studioImage: studio?.image, studioPosition: studio?.position, fuelType: car.fuel_type, modelYear: car.model_year, imageCredit: car.image_credit, imageLicense: car.image_license, imageSourceUrl: car.image_source_url, imageAttributionUrl: car.image_attribution_url, imageIsIllustrative: studio ? true : car.image_is_illustrative, isDemo: Boolean(car.is_demo), showcaseImage: preview?.showcaseImage, accent: preview?.accent ?? "#171b18" };
+            return { id: car.id, name: car.name, category, location: city, seats, price: Number.parseInt(car.rent, 10) || 0, image: car.image ?? preview?.image ?? "", studioImage: studio?.image, studioPosition: studio?.position, fuelType: car.fuel_type, modelYear: car.model_year, paintColor: car.paint_color, imageCredit: car.image_credit, imageLicense: car.image_license, imageSourceUrl: car.image_source_url, imageAttributionUrl: car.image_attribution_url, imageIsIllustrative: studio ? true : car.image_is_illustrative, isDemo: Boolean(car.is_demo), showcaseImage: preview?.showcaseImage, accent: preview?.accent ?? "#171b18" };
           });
           setCatalog((currentCatalog) => {
             const currentIds = currentCatalog.map((car) => car.id).sort((a, b) => a - b).join(",");

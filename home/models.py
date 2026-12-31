@@ -34,6 +34,7 @@ class Car(models.Model):
     rent = models.CharField(max_length=10, blank=True)
     fuel_type = models.CharField(max_length=20, blank=True)
     model_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    paint_color = models.CharField(max_length=30, blank=True)
     is_demo = models.BooleanField(default=False)
     portfolio_seed_key = models.CharField(max_length=150, null=True, blank=True, unique=True, editable=False)
 

@@ -9,7 +9,7 @@ import { customerPhoneError, normalizeCustomerPhone } from "@/lib/customer-phone
 import CustomerDataNotice from "@/components/customer-data-notice";
 import "./customer-profile.css";
 
-type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null; is_demo?: boolean };
+type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null; paint_color?: string; is_demo?: boolean };
 type BookingStatus = "upcoming" | "in_progress" | "return_due" | "completed" | "cancelled" | "dates_unavailable";
 type RescheduleHistoryItem = { id: number; pickup_date: string; return_date: string; proposed_total: string; status: "pending" | "approved" | "declined" | "cancelled"; response_note?: string; requested_at?: string | null; decided_at?: string | null };
 type BookingReview = { display_name: string; rating: number; comment: string };
@@ -692,6 +692,7 @@ export default function CustomerBookings() {
                       <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3" /><path d="M5.5 20v-2.2a6.5 6.5 0 0 1 13 0V20" /></svg>{seatCount ? `${seatCount} seats` : car.capacity}</span>
                       <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5.5 13h5l-1 8 9-12h-5l1-6Z" /></svg>{car.fuel_type || "Fuel details on request"}</span>
                       <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>{car.city}</span>
+                      {car.paint_color ? <span className="customer-car-paint-color">Paint · {car.paint_color}{car.is_demo ? " · sample" : ""}</span> : null}
                     </div>
                     <button className="customer-car-select" type="button" aria-pressed={isSelected} disabled={isBooked} onClick={() => { setSelectedId(isSelected ? "" : String(car.id)); setReviewing(false); }}>{isBooked ? "Booked for these dates" : isSelected ? "Selected for your drive" : "Choose this car"}<span aria-hidden="true">{isBooked ? "×" : isSelected ? "✓" : "→"}</span></button>
                   </div>

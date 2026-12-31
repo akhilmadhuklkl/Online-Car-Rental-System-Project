@@ -9,7 +9,9 @@ import CustomerDataNotice from "@/components/customer-data-notice";
 import VehicleImage, { VehicleStudioImage } from "@/components/vehicle-image";
 import { fleetSearchMatches } from "@/lib/fleet-search";
 import { sortFleetCars, type FleetSortOrder } from "@/lib/fleet-sort";
+import { toggleComparedCar } from "@/lib/fleet-comparison";
 import "./customer-profile.css";
+import "./customer-comparison.css";
 
 type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; transmission_type?: string; model_year?: number | null; paint_color?: string; is_demo?: boolean };
 type BookingStatus = "upcoming" | "in_progress" | "return_due" | "completed" | "cancelled" | "dates_unavailable";
@@ -181,6 +183,62 @@ function rupees(value: string | number) {
   return `₹${Number.isFinite(amount) ? amount.toLocaleString("en-IN") : "0"}`;
 }
 
+function VehicleComparisonDialog({ cars, availableIds, availabilityError, onChoose, onRemove, onClose }: { cars: AvailableCar[]; availableIds: Set<number> | null; availabilityError: boolean; onChoose: (car: AvailableCar) => void; onRemove: (carId: number) => void; onClose: () => void }) {
+  const dialogRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    dialogRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+      if (!focusable.length) {
+        event.preventDefault();
+        dialogRef.current.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const availabilityFor = (car: AvailableCar) => availabilityError ? "Couldn’t verify" : availableIds ? availableIds.has(car.id) ? "Available" : "Booked" : "Choose dates";
+  const rows: Array<{ label: string; value: (car: AvailableCar) => string }> = [
+    { label: "Daily rate", value: (car) => `${rupees(car.rent)} / day` },
+    { label: "Type", value: getCustomerVehicleLabel },
+    { label: "Seats", value: (car) => car.capacity || "Not listed" },
+    { label: "Fuel", value: (car) => car.fuel_type || "Not listed" },
+    { label: "Transmission", value: (car) => car.transmission_type ? `${car.transmission_type}${car.is_demo ? " · sample" : ""}` : "Not listed" },
+    { label: "City", value: (car) => car.city || "Not listed" },
+    { label: "Model year", value: (car) => car.model_year ? String(car.model_year) : "Not listed" },
+    { label: "Paint", value: (car) => car.paint_color ? `${car.paint_color}${car.is_demo ? " · sample" : ""}` : "Not listed" },
+    { label: "Selected dates", value: availabilityFor },
+    { label: "Listing", value: (car) => car.is_demo ? "Sample listing" : "Dealer listing" },
+  ];
+
+  return <div className="customer-compare-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="customer-compare-dialog" role="dialog" aria-modal="true" aria-labelledby="customer-compare-title" tabIndex={-1} ref={dialogRef}>
+      <header className="customer-compare-heading"><div><span className="customer-fleet-overline">SIDE BY SIDE</span><h2 id="customer-compare-title">Compare your shortlist</h2><p>Compare up to three cars. Your booking still uses one selected car.</p></div><button type="button" className="customer-compare-close" onClick={onClose} aria-label="Close vehicle comparison">×</button></header>
+      <div className="customer-compare-table-wrap"><table className="customer-compare-table"><thead><tr><th scope="col">Details</th>{cars.map((car) => {
+        const studio = car.is_demo ? getFleetStudioVisual(car.name, car.fuel_type, car.city) : null;
+        return <th scope="col" key={car.id}><div className="customer-compare-car-heading"><div className="customer-compare-image">{studio ? <VehicleStudioImage src={studio.image} position={studio.position} vehicleName={car.name} alt={`${car.name}, illustrative studio render`} className="customer-compare-studio" /> : <VehicleImage src={car.image} vehicleName={car.name} alt={`${car.name} rental car`} unoptimized={car.image.startsWith("http")} />}</div><strong>{car.name}</strong><span>{car.city}</span><button type="button" onClick={() => onRemove(car.id)} aria-label={`Remove ${car.name} from comparison`}>Remove</button></div></th>;
+      })}</tr></thead><tbody>{rows.map((row) => <tr key={row.label}><th scope="row">{row.label}</th>{cars.map((car) => <td key={car.id}>{row.value(car)}</td>)}</tr>)}</tbody><tfoot><tr><th scope="row">Next step</th>{cars.map((car) => <td key={car.id}><button type="button" className="customer-compare-choose" disabled={Boolean(availableIds && !availableIds.has(car.id))} onClick={() => onChoose(car)}>{availableIds && !availableIds.has(car.id) ? "Booked for dates" : "Choose this car"}</button></td>)}</tr></tfoot></table></div>
+      <p className="customer-compare-note">Sample listing specifications are illustrative. Final availability and rental total are checked before booking confirmation.</p>
+    </section>
+  </div>;
+}
+
 async function isCarAvailableForDates(carId: string, pickup: string, returned: string) {
   const params = new URLSearchParams({ pickup_date: pickup, return_date: returned });
   const response = await fetch(`/api/backend-proxy/api/cars?${params.toString()}`, { credentials: "same-origin", cache: "no-store" });
@@ -291,6 +349,9 @@ export default function CustomerBookings() {
   const [sortOrder, setSortOrder] = useState<FleetSortOrder>("featured");
   const [carPage, setCarPage] = useState(1);
   const [selectedId, setSelectedId] = useState("");
+  const [comparisonIds, setComparisonIds] = useState<number[]>([]);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [comparisonNotice, setComparisonNotice] = useState("");
   const [pickupDate, setPickupDate] = useState("");
   const [returnDate, setReturnDate] = useState("");
   const [availableForDates, setAvailableForDates] = useState<{ key: string; ids: Set<number> } | null>(null);
@@ -423,6 +484,24 @@ export default function CustomerBookings() {
   }, [pickupDate, returnDate, today]);
 
   const selectedCar = cars.find((car) => String(car.id) === selectedId);
+  const comparedCars = comparisonIds.map((id) => cars.find((car) => car.id === id)).filter((car): car is AvailableCar => Boolean(car));
+  const toggleComparison = (carId: number) => {
+    const result = toggleComparedCar(comparisonIds, carId);
+    if (result.limitReached) {
+      setComparisonNotice("You can compare up to three cars. Remove one to add another.");
+      return;
+    }
+    setComparisonIds(result.ids);
+    setComparisonNotice("");
+    if (result.ids.length < 2) setComparisonOpen(false);
+  };
+  const closeComparison = useCallback(() => setComparisonOpen(false), []);
+  const chooseComparedCar = (car: AvailableCar) => {
+    if (availableForDates && !availableForDates.ids.has(car.id)) return;
+    setSelectedId(String(car.id));
+    setReviewing(false);
+    closeComparison();
+  };
   const cityOptions = [...new Set(cars.map((car) => car.city).filter(Boolean))].sort((left, right) => left.localeCompare(right));
   const vehicleCategories = ["Compact", "Sedan", "SUV", "Premium"];
   const transmissionOptions = ["Manual", "AMT", "Automatic", "CVT", "DCT", "e-CVT", "Single-speed"].filter((transmission) => cars.some((car) => car.transmission_type === transmission));
@@ -678,6 +757,7 @@ export default function CustomerBookings() {
                 <label>Sort by<select value={sortOrder} onChange={(event) => { setSortOrder(event.target.value as FleetSortOrder); setCarPage(1); }}><option value="featured">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
               </div>
               <div className="customer-fleet-results-bar" id="customer-car-results" role="status"><span>Showing {firstVisibleCar}–{lastVisibleCar} of {filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span>{selectedCar ? <span className="customer-selected-label">Selected · {selectedCar.name}</span> : checkingAvailability ? <span>Checking availability for your dates…</span> : currentAvailableIds ? <span>Booked cars are dimmed for these dates</span> : availabilityCheckErrorKey === availabilityKey && availabilityKey ? <span>Availability check failed. Please adjust your dates and try again.</span> : <span>Choose dates below to check availability</span>}</div>
+              <section className="customer-compare-tray" aria-label="Vehicle comparison shortlist"><div className="customer-compare-tray-copy"><strong>Compare your shortlist</strong><span>Choose up to three cars. Your booking still uses one.</span></div>{comparedCars.length ? <div className="customer-compare-chips">{comparedCars.map((car) => <button type="button" key={car.id} onClick={() => toggleComparison(car.id)} aria-label={`Remove ${car.name} from comparison`}>{car.name}<span aria-hidden="true">×</span></button>)}</div> : null}<button type="button" className="customer-compare-open" disabled={comparedCars.length < 2} onClick={() => setComparisonOpen(true)}>Compare {comparedCars.length} {comparedCars.length === 1 ? "car" : "cars"}<span aria-hidden="true">→</span></button>{comparisonNotice ? <p className="customer-compare-notice" role="status">{comparisonNotice}</p> : null}</section>
               {visibleCars.length ? <div className="customer-car-grid">{visibleCars.map((car, index) => {
                 const isBooked = currentAvailableIds !== null && !currentAvailableIds.has(car.id);
                 const isSelected = !isBooked && String(car.id) === selectedId;
@@ -699,6 +779,7 @@ export default function CustomerBookings() {
                       <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>{car.city}</span>
                       {car.paint_color ? <span className="customer-car-paint-color">Paint · {car.paint_color}{car.is_demo ? " · sample" : ""}</span> : null}
                     </div>
+                    <button className="customer-car-compare-toggle" type="button" aria-pressed={comparisonIds.includes(car.id)} onClick={() => toggleComparison(car.id)}>{comparisonIds.includes(car.id) ? "Added to comparison" : "Compare this car"}<span aria-hidden="true">{comparisonIds.includes(car.id) ? "✓" : "+"}</span></button>
                     <button className="customer-car-select" type="button" aria-pressed={isSelected} disabled={isBooked} onClick={() => { setSelectedId(isSelected ? "" : String(car.id)); setReviewing(false); }}>{isBooked ? "Booked for these dates" : isSelected ? "Selected for your drive" : "Choose this car"}<span aria-hidden="true">{isBooked ? "×" : isSelected ? "✓" : "→"}</span></button>
                   </div>
                 </article>;
@@ -727,6 +808,7 @@ export default function CustomerBookings() {
       {past.length ? <section className="customer-past-section" id="booking-history"><div className="customer-past-heading"><div><p className="dealer-kicker">MILES ALREADY MADE</p><h2>Past drives</h2></div><button className="customer-booking-export" type="button" onClick={() => exportCustomerBookings(past, "completed")}>↓ Export history CSV</button></div><div className="customer-past-list">{past.map((booking) => <article key={booking.id}><span>#{String(booking.id).padStart(4, "0")}</span><strong>{booking.car}</strong><span>{dateRangeLabel(booking.pickup_date, booking.return_date)} · {durationLabel(booking.days)} · {rupees(booking.rent)}</span><span>Completed</span><RescheduleHistory items={booking.reschedule_history} /><div className="customer-past-review-slot"><CustomerReviewForm booking={booking} disabled={portfolioReadOnly} onSubmitted={(review) => setBookings((previous) => previous.map((item) => item.id === booking.id ? { ...item, review } : item))} /></div></article>)}</div></section> : null}
       {cancelled.length ? <section className="customer-past-section customer-cancelled-section" id={past.length ? undefined : "booking-history"}><div className="customer-past-heading"><div><p className="dealer-kicker">BOOKING HISTORY</p><h2>Cancelled bookings</h2></div><button className="customer-booking-export is-expandable is-cancelled" type="button" aria-label="Export cancelled bookings as CSV" title="Export cancelled bookings" onClick={() => exportCustomerBookings(cancelled, "cancelled")}><svg className="customer-export-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3" /></svg><span className="customer-export-label">Export cancelled bookings</span></button></div><div className="customer-cancelled-table-wrap" role="region" aria-label="Cancelled bookings" tabIndex={0}><table className="customer-cancelled-table"><thead><tr><th scope="col">ID number</th><th scope="col">Car name</th><th scope="col">Timeline</th><th scope="col">Days</th><th scope="col">Amount / fees</th><th scope="col">Status</th><th scope="col">Cancelled date &amp; time</th></tr></thead><tbody>{cancelled.map((booking) => <tr key={booking.id}><td className="customer-cancelled-id">#{String(booking.id).padStart(4, "0")}</td><td className="customer-cancelled-car">{booking.car}</td><td>{dateRangeLabel(booking.pickup_date, booking.return_date)}</td><td>{durationLabel(booking.days)}</td><td><strong>{rupees(booking.rent)}</strong><small>Rental total · ₹0 cancellation fee</small></td><td><span className="customer-cancelled-status">Cancelled</span></td><td>{cancelledDateTime(booking.cancelled_at)}</td></tr>)}</tbody></table></div></section> : null}
     </section>
+    {comparisonOpen && comparedCars.length >= 2 ? <VehicleComparisonDialog cars={comparedCars} availableIds={availableForDates?.key === availabilityKey ? availableForDates.ids : null} availabilityError={availabilityCheckErrorKey === availabilityKey && Boolean(availabilityKey)} onChoose={chooseComparedCar} onRemove={toggleComparison} onClose={closeComparison} /> : null}
     <footer className="site-footer customer-account-footer"><div className="footer-bottom"><span>© 2026 Rove Mobility</span><span>Good journeys begin here.</span></div></footer>
   </main>;
 }

@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test:search": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/fleet-search.test.mjs",
     "test:availability": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/vehicle-availability.test.mjs",
-    "test:sorting": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/fleet-sort.test.mjs"
+    "test:sorting": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/fleet-sort.test.mjs",
+    "test:comparison": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/fleet-comparison.test.mjs"
   },
   "dependencies": {
     "next": "16.5.3",

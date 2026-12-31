@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 
 type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; model_year?: number | null };
@@ -154,8 +154,20 @@ async function request(path: string, init: RequestInit = {}) {
     headers: { "X-CSRFToken": csrf.csrfToken, ...init.headers },
   });
   const result = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    window.dispatchEvent(new Event("rove:customer-session-expired"));
+    throw new Error("Your session expired. Sign in again to continue.");
+  }
   if (!response.ok) throw new Error(result.error ?? "That action could not be completed.");
   return result;
+}
+
+function customerResumePath(carId: string, pickup: string, returned: string) {
+  const params = new URLSearchParams();
+  if (carId) params.set("car", carId);
+  if (pickup) params.set("pickup_date", pickup);
+  if (returned) params.set("return_date", returned);
+  return `/customer/bookings${params.size ? `?${params.toString()}` : ""}#book-drive`;
 }
 
 function rupees(value: string | number) {
@@ -269,21 +281,49 @@ export default function CustomerBookings() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const hasSeenCustomerSession = useRef(false);
+  const bookingDetailsRef = useRef({ selectedId, pickupDate, returnDate });
+
+  useEffect(() => {
+    bookingDetailsRef.current = { selectedId, pickupDate, returnDate };
+  }, [selectedId, pickupDate, returnDate]);
+
+  const redirectToCustomerLogin = useCallback((expired: boolean) => {
+    const current = new URLSearchParams(window.location.search);
+    const saved = bookingDetailsRef.current;
+    const carId = saved.selectedId || current.get("car") || "";
+    const pickup = saved.pickupDate || current.get("pickup_date") || "";
+    const returned = saved.returnDate || current.get("return_date") || "";
+    const params = new URLSearchParams({ next: customerResumePath(carId, pickup, returned) });
+    if (expired) params.set("reason", "session-expired");
+    router.replace(`/customer/login?${params.toString()}`);
+  }, [router]);
+
+  useEffect(() => {
+    const handleExpiredSession = () => redirectToCustomerLogin(hasSeenCustomerSession.current);
+    window.addEventListener("rove:customer-session-expired", handleExpiredSession);
+    return () => window.removeEventListener("rove:customer-session-expired", handleExpiredSession);
+  }, [redirectToCustomerLogin]);
 
   const refresh = useCallback(async () => {
     const sessionResponse = await fetch("/api/backend-proxy/api/customer/session", { credentials: "same-origin", cache: "no-store" });
-    if (!sessionResponse.ok) {
-      const bookingDetails = new URLSearchParams(window.location.search);
-      router.replace(`/customer/login${bookingDetails.size ? `?${bookingDetails.toString()}` : ""}`);
+    if (sessionResponse.status === 401) {
+      window.dispatchEvent(new Event("rove:customer-session-expired"));
       return;
     }
+    if (!sessionResponse.ok) throw new Error("We could not check your sign-in right now. Please try again.");
     const session = await sessionResponse.json();
+    hasSeenCustomerSession.current = true;
     setName(session.customer.name);
     const [bookingResponse, carResponse] = await Promise.all([
       fetch("/api/backend-proxy/api/customer/bookings", { credentials: "same-origin", cache: "no-store" }),
       fetch("/api/backend-proxy/api/cars", { credentials: "same-origin", cache: "no-store" }),
     ]);
     const [bookingData, carData] = await Promise.all([bookingResponse.json(), carResponse.json()]);
+    if (bookingResponse.status === 401) {
+      window.dispatchEvent(new Event("rove:customer-session-expired"));
+      return;
+    }
     if (!bookingResponse.ok || !carResponse.ok) throw new Error("We could not load your account right now.");
     setBookings(bookingData.bookings);
     setCars((currentCars) => {

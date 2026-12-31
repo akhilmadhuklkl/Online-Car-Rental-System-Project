@@ -7,11 +7,12 @@ import { useRouter } from "next/navigation";
 type AuthScreenProps = {
   audience: "customer" | "host";
   mode: "login" | "signup";
+  sessionExpired?: boolean;
 };
 type AuthField = "name" | "email" | "phone" | "city" | "password";
 type AuthFieldErrors = Partial<Record<AuthField, string>>;
 
-export default function AuthScreen({ audience, mode }: AuthScreenProps) {
+export default function AuthScreen({ audience, mode, sessionExpired = false }: AuthScreenProps) {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -88,8 +89,25 @@ export default function AuthScreen({ audience, mode }: AuthScreenProps) {
       } else if (signup) {
         router.push("/customer/verify-email");
       } else {
-        const bookingDetails = new URLSearchParams(window.location.search);
-        router.push(`/customer/bookings${bookingDetails.size ? `?${bookingDetails.toString()}` : ""}`);
+        const params = new URLSearchParams(window.location.search);
+        const nextPath = params.get("next");
+        if (nextPath) {
+          try {
+            const destination = new URL(nextPath, window.location.origin);
+            if (destination.origin === window.location.origin && destination.pathname === "/customer/bookings") {
+              router.replace(`${destination.pathname}${destination.search}${destination.hash}`);
+              return;
+            }
+          } catch {
+            // Ignore malformed or external return paths and use the normal customer destination.
+          }
+        }
+        const bookingDetails = new URLSearchParams();
+        for (const key of ["car", "pickup_date", "return_date"]) {
+          const value = params.get(key);
+          if (value) bookingDetails.set(key, value);
+        }
+        router.replace(`/customer/bookings${bookingDetails.size ? `?${bookingDetails.toString()}` : ""}`);
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Unable to reach the sign-in service. Try again.";
@@ -121,6 +139,7 @@ export default function AuthScreen({ audience, mode }: AuthScreenProps) {
         <h1>{signup ? "A little more " : "Good to see "}<em>{signup ? "freedom." : "you."}</em></h1>
         <p className="auth-intro">{isHost ? (signup ? "Dealer accounts are created by the Rove owner. Contact them to request access." : "Sign in to manage your vehicles, bookings and earnings.") : signup ? "Create an account to get ready for the road ahead." : "Sign in to pick up where your journey left off."}</p>
         {portfolioDemo ? <p className="auth-message" role="status">{isHost ? "Dealer sign-in and management remain disabled in this portfolio preview." : canAuthenticate ? "Customer sign-in and account creation are enabled. Bookings remain read-only in this portfolio preview." : "This is a read-only portfolio preview. Customer account access and bookings are disabled."}</p> : null}
+        {sessionExpired && !isHost && !signup ? <p className="auth-message" role="status">Your session expired. Please sign in again to continue.</p> : null}
         {isHost && signup ? null : <form className="auth-form" onSubmit={submit} noValidate={signup && !isHost}>
           {signup ? <label>Full name<input name="name" autoComplete="name" required maxLength={150} placeholder="Your name" aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? "auth-name-error" : undefined} onChange={() => clearFieldError("name")} />{fieldErrors.name ? <span className="auth-field-error" id="auth-name-error" role="alert">{fieldErrors.name}</span> : null}</label> : null}
           <label>{isHost ? "Email or username" : "Email address"}<input name="email" type={isHost ? "text" : "email"} autoComplete={signup ? "email" : "username"} required placeholder={isHost ? "Your dealer login" : "you@example.com"} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "auth-email-error" : undefined} onChange={() => clearFieldError("email")} />{fieldErrors.email ? <span className="auth-field-error" id="auth-email-error" role="alert">{fieldErrors.email}</span> : null}</label>

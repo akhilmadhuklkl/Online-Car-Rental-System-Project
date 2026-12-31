@@ -8,6 +8,7 @@ import { customerPhoneError, normalizeCustomerPhone } from "@/lib/customer-phone
 import CustomerDataNotice from "@/components/customer-data-notice";
 import VehicleImage, { VehicleStudioImage } from "@/components/vehicle-image";
 import { fleetSearchMatches } from "@/lib/fleet-search";
+import { sortFleetCars, type FleetSortOrder } from "@/lib/fleet-sort";
 import "./customer-profile.css";
 
 type AvailableCar = { id: number; name: string; city: string; capacity: string; rent: string; image: string; fuel_type?: string; transmission_type?: string; model_year?: number | null; paint_color?: string; is_demo?: boolean };
@@ -287,7 +288,7 @@ export default function CustomerBookings() {
   const [cityFilter, setCityFilter] = useState("all");
   const [seatFilter, setSeatFilter] = useState("all");
   const [priceFilter, setPriceFilter] = useState("all");
-  const [sortOrder, setSortOrder] = useState("featured");
+  const [sortOrder, setSortOrder] = useState<FleetSortOrder>("featured");
   const [carPage, setCarPage] = useState(1);
   const [selectedId, setSelectedId] = useState("");
   const [pickupDate, setPickupDate] = useState("");
@@ -425,7 +426,7 @@ export default function CustomerBookings() {
   const cityOptions = [...new Set(cars.map((car) => car.city).filter(Boolean))].sort((left, right) => left.localeCompare(right));
   const vehicleCategories = ["Compact", "Sedan", "SUV", "Premium"];
   const transmissionOptions = ["Manual", "AMT", "Automatic", "CVT", "DCT", "e-CVT", "Single-speed"].filter((transmission) => cars.some((car) => car.transmission_type === transmission));
-  const filteredCars = cars.filter((car) => {
+  const filteredCars = sortFleetCars(cars.filter((car) => {
     const searchMatch = fleetSearchMatches([car.name, car.city, car.fuel_type, car.transmission_type, car.model_year, car.capacity, car.paint_color], carSearch);
     const categoryMatch = categoryFilter === "all" || getCustomerVehicleCategory(car.name) === categoryFilter;
     const transmissionMatch = transmissionFilter === "all" || car.transmission_type === transmissionFilter;
@@ -436,12 +437,7 @@ export default function CustomerBookings() {
     const dailyRate = Number(car.rent) || 0;
     const priceMatch = priceFilter === "all" || (priceFilter === "under-2500" ? dailyRate < 2500 : priceFilter === "2500-4500" ? dailyRate >= 2500 && dailyRate <= 4500 : dailyRate > 4500);
     return searchMatch && categoryMatch && transmissionMatch && fuelMatch && cityMatch && seatMatch && priceMatch;
-  }).sort((left, right) => {
-    if (sortOrder === "price-low") return Number(left.rent) - Number(right.rent) || left.name.localeCompare(right.name);
-    if (sortOrder === "price-high") return Number(right.rent) - Number(left.rent) || left.name.localeCompare(right.name);
-    if (sortOrder === "name") return left.name.localeCompare(right.name) || left.city.localeCompare(right.city);
-    return 0;
-  });
+  }), sortOrder);
   const carsPerPage = 9;
   const totalCarPages = Math.max(1, Math.ceil(filteredCars.length / carsPerPage));
   const visibleCars = filteredCars.slice((carPage - 1) * carsPerPage, carPage * carsPerPage);
@@ -679,7 +675,7 @@ export default function CustomerBookings() {
                 <label>City<select value={cityFilter} onChange={(event) => { setCityFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">All cities</option>{cityOptions.map((city) => <option key={city} value={city}>{city}</option>)}</select></label>
                 <label>Seats<select value={seatFilter} onChange={(event) => { setSeatFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">Any size</option><option value="5">5 seats</option><option value="7+">7+ seats</option></select></label>
                 <label>Daily rate<select value={priceFilter} onChange={(event) => { setPriceFilter(event.target.value); setSelectedId(""); setReviewing(false); setCarPage(1); }}><option value="all">Any price</option><option value="under-2500">Under ₹2,500</option><option value="2500-4500">₹2,500–₹4,500</option><option value="over-4500">Above ₹4,500</option></select></label>
-                <label>Sort by<select value={sortOrder} onChange={(event) => { setSortOrder(event.target.value); setCarPage(1); }}><option value="featured">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
+                <label>Sort by<select value={sortOrder} onChange={(event) => { setSortOrder(event.target.value as FleetSortOrder); setCarPage(1); }}><option value="featured">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
               </div>
               <div className="customer-fleet-results-bar" id="customer-car-results" role="status"><span>Showing {firstVisibleCar}–{lastVisibleCar} of {filteredCars.length} {filteredCars.length === 1 ? "car" : "cars"}</span>{selectedCar ? <span className="customer-selected-label">Selected · {selectedCar.name}</span> : checkingAvailability ? <span>Checking availability for your dates…</span> : currentAvailableIds ? <span>Booked cars are dimmed for these dates</span> : availabilityCheckErrorKey === availabilityKey && availabilityKey ? <span>Availability check failed. Please adjust your dates and try again.</span> : <span>Choose dates below to check availability</span>}</div>
               {visibleCars.length ? <div className="customer-car-grid">{visibleCars.map((car, index) => {

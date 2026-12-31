@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,7 +9,8 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.conf import settings
 from django.core.cache import cache
-from django.test import Client, TestCase
+from django.core import mail
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -445,6 +447,117 @@ class PublicFleetApiTests(TestCase):
 
 
 class CustomerAccessApiTests(TestCase):
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        DEFAULT_FROM_EMAIL="notifications@rove.test",
+        ROVE_FRONTEND_URL="http://localhost:3000",
+    )
+    def test_customer_password_reset_is_private_expires_and_invalidates_after_use(self):
+        cache.clear()
+        location = Location.objects.create(city="Kochi")
+        customer_user = User.objects.create_user(
+            username="reset-customer@example.test",
+            email="reset-customer@example.test",
+            password="CustomerOld!Pass842",
+        )
+        Customer.objects.create(user=customer_user, phone="9876543210", location=location, type="Customer")
+        request_url = reverse("api_customer_password_reset_request")
+        existing_response = self.client.post(
+            request_url,
+            data=json.dumps({"email": "RESET-CUSTOMER@example.test"}),
+            content_type="application/json",
+        )
+        missing_response = self.client.post(
+            request_url,
+            data=json.dumps({"email": "unknown@example.test"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(existing_response.status_code, 200)
+        self.assertEqual(existing_response.json(), missing_response.json())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [customer_user.email])
+        reset_url = re.search(r"http://localhost:3000/customer/reset-password/(\S+)", mail.outbox[0].body)
+        self.assertIsNotNone(reset_url)
+        uid, token = reset_url.group(1).rstrip("/.").split("/")
+        confirm_url = reverse("api_customer_password_reset_confirm")
+        with override_settings(PASSWORD_RESET_TIMEOUT=-1):
+            expired = self.client.post(
+                confirm_url,
+                data=json.dumps({"uid": uid, "token": token, "password": "RoveNew!Password842"}),
+                content_type="application/json",
+            )
+        self.assertEqual(expired.status_code, 400)
+
+        weak_password = self.client.post(
+            confirm_url,
+            data=json.dumps({"uid": uid, "token": token, "password": "password"}),
+            content_type="application/json",
+        )
+        self.assertEqual(weak_password.status_code, 400)
+        self.assertTrue(User.objects.get(pk=customer_user.pk).check_password("CustomerOld!Pass842"))
+
+        confirmed = self.client.post(
+            confirm_url,
+            data=json.dumps({"uid": uid, "token": token, "password": "RoveNew!Password842"}),
+            content_type="application/json",
+        )
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertTrue(User.objects.get(pk=customer_user.pk).check_password("RoveNew!Password842"))
+        replayed = self.client.post(
+            confirm_url,
+            data=json.dumps({"uid": uid, "token": token, "password": "AnotherNew!Password842"}),
+            content_type="application/json",
+        )
+        self.assertEqual(replayed.status_code, 400)
+        old_password_login = self.client.post(
+            reverse("api_customer_login"),
+            data=json.dumps({"identity": customer_user.email, "password": "CustomerOld!Pass842"}),
+            content_type="application/json",
+        )
+        self.assertEqual(old_password_login.status_code, 401)
+        self.client.post(reverse("api_customer_logout"))
+        new_password_login = self.client.post(
+            reverse("api_customer_login"),
+            data=json.dumps({"identity": customer_user.email, "password": "RoveNew!Password842"}),
+            content_type="application/json",
+        )
+        self.assertEqual(new_password_login.status_code, 200)
+        cache.clear()
+
+    def test_customer_password_reset_does_not_send_for_invalid_email_or_dealer_account(self):
+        cache.clear()
+        location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="reset-dealer@example.test", email="reset-dealer@example.test")
+        CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        for email in ("bad-email", dealer_user.email):
+            response = self.client.post(
+                reverse("api_customer_password_reset_request"),
+                data=json.dumps({"email": email}),
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+        invalid_token = self.client.post(
+            reverse("api_customer_password_reset_confirm"),
+            data=json.dumps({"uid": "not-a-user", "token": "bad-token", "password": "RoveNew!Password842"}),
+            content_type="application/json",
+        )
+        self.assertEqual(invalid_token.status_code, 400)
+        cache.clear()
+
+    def test_customer_password_reset_requests_are_rate_limited_without_changing_public_response(self):
+        cache.clear()
+        url = reverse("api_customer_password_reset_request")
+        responses = [
+            self.client.post(url, data=json.dumps({"email": "unknown@example.test"}), content_type="application/json")
+            for _ in range(6)
+        ]
+        self.assertTrue(all(response.status_code == 200 for response in responses))
+        self.assertTrue(all(response.json() == responses[0].json() for response in responses))
+        self.assertEqual(len(mail.outbox), 0)
+        cache.clear()
+
     def test_only_completed_rental_customer_can_publish_one_public_review(self):
         location = Location.objects.create(city="Kochi")
         dealer_user = User.objects.create_user(username="review-dealer@example.test", password="DealerPass!842")

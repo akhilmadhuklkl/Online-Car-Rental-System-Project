@@ -9,6 +9,7 @@ from functools import wraps
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
 from django.conf import settings
 from django.core.cache import cache
 from django.core.mail import send_mail
@@ -19,6 +20,8 @@ from django.middleware.csrf import get_token
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.utils.html import strip_tags
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -29,6 +32,8 @@ from .assistant import MAX_MESSAGE_CHARS, contains_contact_details, generate_rep
 logger = logging.getLogger(__name__)
 ASSISTANT_REQUEST_LIMIT = 12
 ASSISTANT_REQUEST_WINDOW_SECONDS = 60
+CUSTOMER_PASSWORD_RESET_REQUEST_LIMIT = 5
+CUSTOMER_PASSWORD_RESET_WINDOW_SECONDS = 15 * 60
 
 
 def _assistant_rate_limit_key(request):
@@ -39,6 +44,22 @@ def _assistant_rate_limit_key(request):
         hashlib.sha256,
     ).hexdigest()
     return f"rove-assistant-rate:{digest}"
+
+
+def _customer_password_reset_is_limited(request):
+    client_address = request.META.get("REMOTE_ADDR", "unknown")
+    digest = hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        client_address.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    key = f"rove-customer-password-reset:{digest}"
+    if cache.add(key, 1, timeout=CUSTOMER_PASSWORD_RESET_WINDOW_SECONDS):
+        return False
+    try:
+        return cache.incr(key) > CUSTOMER_PASSWORD_RESET_REQUEST_LIMIT
+    except ValueError:
+        return not cache.add(key, 1, timeout=CUSTOMER_PASSWORD_RESET_WINDOW_SECONDS)
 
 
 def _assistant_request_is_limited(request):
@@ -422,6 +443,82 @@ def customer_login_api(request):
         return JsonResponse({"error": "Those customer sign-in details were not recognized."}, status=401)
     login(request, user)
     return JsonResponse({"ok": True})
+
+
+@require_POST
+def customer_password_reset_request_api(request):
+    generic_response = JsonResponse({
+        "ok": True,
+        "message": "If an account with that email exists, we’ll send a password-reset link shortly.",
+    })
+    if _customer_password_reset_is_limited(request):
+        return generic_response
+
+    data = _json_body(request)
+    email = str(data.get("email", "")).strip() if data else ""
+    try:
+        validate_email(email)
+    except ValidationError:
+        return generic_response
+
+    customer = Customer.objects.select_related("user").filter(
+        user__email__iexact=email,
+        user__is_active=True,
+        type="Customer",
+    ).first()
+    frontend_url = getattr(settings, "ROVE_FRONTEND_URL", "").rstrip("/")
+    if customer is None:
+        return generic_response
+    if not frontend_url or not settings.DEFAULT_FROM_EMAIL:
+        logger.warning("Customer password reset email is not configured.")
+        return generic_response
+
+    uid = urlsafe_base64_encode(force_bytes(customer.user.pk))
+    token = default_token_generator.make_token(customer.user)
+    reset_url = f"{frontend_url}/customer/reset-password/{uid}/{token}"
+    try:
+        send_mail(
+            subject="Reset your Rove password",
+            message=(
+                "We received a request to reset the password for your Rove customer account.\n\n"
+                f"Use this one-time link within one hour:\n{reset_url}\n\n"
+                "If you did not request this, you can ignore this email."
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[customer.user.email],
+            fail_silently=False,
+        )
+    except Exception:
+        logger.exception("Customer password reset email could not be sent.")
+    return generic_response
+
+
+@require_POST
+def customer_password_reset_confirm_api(request):
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "This password-reset link is invalid or has expired. Request a new link to continue."}, status=400)
+
+    uid = str(data.get("uid", ""))
+    token = str(data.get("token", ""))
+    password = str(data.get("password", ""))
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.get(pk=user_id, is_active=True)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        user = None
+
+    customer = Customer.objects.filter(user=user, type="Customer").exists() if user else False
+    if not user or not customer or not default_token_generator.check_token(user, token):
+        return JsonResponse({"error": "This password-reset link is invalid or has expired. Request a new link to continue."}, status=400)
+    try:
+        validate_password(password, user)
+    except ValidationError as error:
+        return JsonResponse({"error": " ".join(error.messages)}, status=400)
+
+    user.set_password(password)
+    user.save(update_fields=["password"])
+    return JsonResponse({"ok": True, "message": "Your password has been updated. You can now sign in."})
 
 
 @require_POST

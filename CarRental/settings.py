@@ -173,7 +173,11 @@ EMAIL_BACKEND = os.environ.get(
     "EMAIL_BACKEND",
     "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend",
 )
+if DEBUG and not EMAIL_HOST and EMAIL_BACKEND.endswith("smtp.EmailBackend"):
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "notifications@rove.local" if DEBUG else "").strip()
+ROVE_FRONTEND_URL = os.environ.get("ROVE_FRONTEND_URL", "http://localhost:3000" if DEBUG else "").strip().rstrip("/")
+PASSWORD_RESET_TIMEOUT = 60 * 60
 
 if PORTFOLIO_DEMO and not DEBUG:
     # The public portfolio preview has no persistent upload store or live operator.

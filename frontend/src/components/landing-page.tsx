@@ -9,6 +9,7 @@ import { getFleetStudioVisual } from "@/lib/fleet-visuals";
 import { matchesLandingFleetFilters } from "@/lib/fleet-filters";
 import { paginateFleet } from "@/lib/fleet-pagination";
 import { canProceedWithVehicleBooking, getVehicleAvailabilityStatus, type VehicleAvailabilityStatus } from "@/lib/vehicle-availability";
+import { validateRentalDates } from "@/lib/rental-dates";
 import { DEALER_RENTAL_TERMS_NOTE, DEMO_RENTAL_TERMS, DEMO_RENTAL_TERMS_NOTE } from "@/lib/rental-terms";
 import "./landing-availability.css";
 
@@ -67,11 +68,6 @@ function shiftDate(value: string, days: number) {
   const date = new Date(`${value}T00:00:00`);
   date.setDate(date.getDate() + days);
   return localDateISO(date);
-}
-
-function rentalDaysBetween(pickup: string, returned: string) {
-  if (!pickup || !returned) return 0;
-  return Math.round((Date.parse(`${returned}T00:00:00Z`) - Date.parse(`${pickup}T00:00:00Z`)) / 86_400_000);
 }
 
 // Curated editorial slideshow; the live catalog below is loaded from the fleet API.
@@ -334,8 +330,9 @@ function VehicleDetailsModal({ vehicle, availabilityStatus, pickupDate, returnDa
   const [activeReviewIndex, setActiveReviewIndex] = useState(0);
   const [reviewsPaused, setReviewsPaused] = useState(false);
   const brand = getVehicleBrand(vehicle.name);
-  const requestedDays = rentalDaysBetween(pickupDate, returnDate);
-  const validDates = requestedDays > 0 && requestedDays <= 365;
+  const dateRange = validateRentalDates(pickupDate, returnDate, localDateISO());
+  const validDates = dateRange.valid;
+  const requestedDays = validDates ? dateRange.days : 0;
   const bookingQuery = new URLSearchParams({ car: String(vehicle.id) });
   if (validDates) {
     bookingQuery.set("pickup_date", pickupDate);
@@ -612,8 +609,8 @@ export default function LandingPage() {
     return () => { active = false; window.clearInterval(interval); };
   }, []);
 
-  const requestedDays = rentalDaysBetween(pickupDate, returnDate);
-  const availabilityKey = today && pickupDate && returnDate && pickupDate >= today && requestedDays > 0 && requestedDays <= 365 ? `${pickupDate}/${returnDate}` : "";
+  const dateRange = validateRentalDates(pickupDate, returnDate, today);
+  const availabilityKey = dateRange.valid ? `${pickupDate}/${returnDate}` : "";
   useEffect(() => {
     if (!availabilityKey) return;
     const [pickup, returned] = availabilityKey.split("/");

@@ -235,26 +235,35 @@ def _has_car_date_conflict(car_id, pickup_date, return_date, exclude_order_id):
     return conflicts.exists()
 
 
+def _parse_rental_date_range(pickup_text, return_text):
+    if not isinstance(pickup_text, str) or not isinstance(return_text, str) or not pickup_text or not return_text:
+        raise ValueError("Choose both a pick-up date and a return date.")
+    try:
+        pickup_date = date.fromisoformat(pickup_text)
+        return_date = date.fromisoformat(return_text)
+    except ValueError:
+        raise ValueError("Enter valid pick-up and return dates.") from None
+    if pickup_date.isoformat() != pickup_text or return_date.isoformat() != return_text:
+        raise ValueError("Enter dates in YYYY-MM-DD format.")
+    if pickup_date < timezone.localdate():
+        raise ValueError("Pick-up date cannot be in the past.")
+    days = (return_date - pickup_date).days
+    if days < 1:
+        raise ValueError("Return date must be after the pick-up date.")
+    if days > 365:
+        raise ValueError("Choose a return date 1 to 365 days after pick-up.")
+    return pickup_date, return_date
+
+
 def _requested_date_range(request):
     pickup_text = request.GET.get("pickup_date", "").strip()
     return_text = request.GET.get("return_date", "").strip()
     if not pickup_text and not return_text:
         return None, None
-    if not pickup_text or not return_text:
-        return None, "Choose both a pick-up date and a return date."
     try:
-        pickup_date = date.fromisoformat(pickup_text)
-        return_date = date.fromisoformat(return_text)
-    except ValueError:
-        return None, "Enter valid pick-up and return dates."
-    if pickup_date.isoformat() != pickup_text or return_date.isoformat() != return_text:
-        return None, "Enter dates in YYYY-MM-DD format."
-    if pickup_date < timezone.localdate():
-        return None, "Pick-up date cannot be in the past."
-    days = (return_date - pickup_date).days
-    if not 1 <= days <= 365:
-        return None, "Choose a return date 1 to 365 days after pick-up."
-    return (pickup_date, return_date), None
+        return _parse_rental_date_range(pickup_text, return_text), None
+    except ValueError as error:
+        return None, str(error)
 
 
 def _reschedule_history(order):
@@ -934,22 +943,11 @@ def customer_bookings_api(request, customer):
         return JsonResponse({"error": "Choose one car to continue."}, status=400)
     pickup_text = data.get("pickup_date")
     return_text = data.get("return_date")
-    if not isinstance(pickup_text, str) or not isinstance(return_text, str):
-        return JsonResponse({"error": "Choose both a pickup date and a return date."}, status=400)
     try:
-        pickup_date = date.fromisoformat(pickup_text)
-        return_date = date.fromisoformat(return_text)
-    except ValueError:
-        return JsonResponse({"error": "Enter valid pickup and return dates."}, status=400)
-    if pickup_date.isoformat() != pickup_text or return_date.isoformat() != return_text:
-        return JsonResponse({"error": "Enter pickup and return dates in YYYY-MM-DD format."}, status=400)
-    if pickup_date < timezone.localdate():
-        return JsonResponse({"error": "Pickup date cannot be in the past."}, status=400)
-    if return_date <= pickup_date:
-        return JsonResponse({"error": "Return date must be after the pickup date."}, status=400)
+        pickup_date, return_date = _parse_rental_date_range(pickup_text, return_text)
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
     days = (return_date - pickup_date).days
-    if not 1 <= days <= 365:
-        return JsonResponse({"error": "Rental duration must be between 1 and 365 days."}, status=400)
     with transaction.atomic():
         car = Car.objects.select_for_update().select_related("car_dealer", "location").filter(pk=car_id, is_available=True).first()
         if car is None:

@@ -1765,3 +1765,25 @@ class OneCarPerBookingTests(TestCase):
         order = Order.objects.get()
         self.assertEqual(order.car_id, self.second_car.pk)
         self.assertEqual(response.json()["booking"]["car"], self.second_car.name)
+
+    def test_booking_api_rejects_invalid_date_ranges_without_creating_orders(self):
+        today = timezone.localdate()
+        invalid_ranges = [
+            {"pickup_date": "", "return_date": (today + timedelta(days=2)).isoformat()},
+            {"pickup_date": "tomorrow", "return_date": "next-week"},
+            {"pickup_date": "2027-02-30", "return_date": "2027-03-02"},
+            {"pickup_date": (today - timedelta(days=1)).isoformat(), "return_date": (today + timedelta(days=1)).isoformat()},
+            {"pickup_date": (today + timedelta(days=2)).isoformat(), "return_date": (today + timedelta(days=2)).isoformat()},
+            {"pickup_date": (today + timedelta(days=3)).isoformat(), "return_date": (today + timedelta(days=2)).isoformat()},
+            {"pickup_date": (today + timedelta(days=1)).isoformat(), "return_date": (today + timedelta(days=367)).isoformat()},
+        ]
+        for dates in invalid_ranges:
+            with self.subTest(dates=dates):
+                response = self.client.post(
+                    reverse("api_customer_bookings"),
+                    data=json.dumps({"car_id": self.first_car.pk, **dates}),
+                    content_type="application/json",
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertTrue(response.json().get("error"))
+        self.assertEqual(Order.objects.count(), 0)

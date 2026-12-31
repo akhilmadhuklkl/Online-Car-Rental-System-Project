@@ -10,6 +10,7 @@ import VehicleImage, { VehicleStudioImage } from "@/components/vehicle-image";
 import { matchesCustomerFleetFilters } from "@/lib/fleet-filters";
 import { paginateFleet } from "@/lib/fleet-pagination";
 import { buildSingleCarBookingRequest } from "@/lib/booking-request";
+import { rentalDateError, validateRentalDates } from "@/lib/rental-dates";
 import { sortFleetCars, type FleetSortOrder } from "@/lib/fleet-sort";
 import { toggleComparedCar } from "@/lib/fleet-comparison";
 import { DEALER_RENTAL_TERMS_NOTE, DEMO_RENTAL_TERMS, DEMO_RENTAL_TERMS_NOTE } from "@/lib/rental-terms";
@@ -441,8 +442,8 @@ export default function CustomerBookings() {
     if (preferred && carData.cars.some((car: AvailableCar) => String(car.id) === preferred)) setSelectedId(preferred);
     const requestedPickup = bookingDetails.get("pickup_date") ?? "";
     const requestedReturn = bookingDetails.get("return_date") ?? "";
-    const requestedDays = rentalDaysBetween(requestedPickup, requestedReturn);
-    if (requestedPickup >= localDateISO() && requestedDays > 0 && requestedDays <= 365) {
+    const requestedRange = validateRentalDates(requestedPickup, requestedReturn, localDateISO());
+    if (requestedRange.valid) {
       setPickupDate(requestedPickup);
       setReturnDate(requestedReturn);
     }
@@ -464,8 +465,8 @@ export default function CustomerBookings() {
   }, [refresh]);
 
   useEffect(() => {
-    const requestedDays = rentalDaysBetween(pickupDate, returnDate);
-    if (!pickupDate || !returnDate || !today || pickupDate < today || requestedDays < 1 || requestedDays > 365) return;
+    const dateRange = validateRentalDates(pickupDate, returnDate, today);
+    if (!dateRange.valid) return;
 
     const controller = new AbortController();
     const key = `${pickupDate}/${returnDate}`;
@@ -563,8 +564,9 @@ export default function CustomerBookings() {
   const firstVisibleCar = filteredCars.length ? carPagination.startIndex + 1 : 0;
   const lastVisibleCar = carPagination.endIndex;
   const favoriteCount = favoriteIds.size;
-  const days = rentalDaysBetween(pickupDate, returnDate);
-  const availabilityKey = pickupDate && returnDate && days > 0 && days <= 365 && pickupDate >= today ? `${pickupDate}/${returnDate}` : "";
+  const dateRange = validateRentalDates(pickupDate, returnDate, today);
+  const days = dateRange.valid ? dateRange.days : 0;
+  const availabilityKey = dateRange.valid ? `${pickupDate}/${returnDate}` : "";
   const currentAvailableIds = availableForDates?.key === availabilityKey ? availableForDates.ids : null;
   const checkingAvailability = Boolean(availabilityKey && !currentAvailableIds && availabilityCheckErrorKey !== availabilityKey);
   const estimatedTotal = selectedCar && days > 0 ? (Number(selectedCar.rent) || 0) * days : 0;
@@ -605,7 +607,8 @@ export default function CustomerBookings() {
   async function book(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedId) { setError("Choose an available car to continue."); return; }
-    if (days < 1 || days > 365) { setError("Choose a return date 1 to 365 days after pickup."); return; }
+    const bookingDates = validateRentalDates(pickupDate, returnDate, today || localDateISO());
+    if (!bookingDates.valid) { setError(rentalDateError(bookingDates)); return; }
     if (!reviewing) {
       setSubmitting(true); setError("");
       try {

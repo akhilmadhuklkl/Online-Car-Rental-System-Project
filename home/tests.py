@@ -1,8 +1,10 @@
 import json
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone as datetime_timezone
 from pathlib import Path
+from threading import Barrier
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -10,8 +12,9 @@ from django.contrib.auth.models import User
 from django.conf import settings
 from django.core.cache import cache
 from django.core import mail
+from django.db import close_old_connections, connection
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -1786,6 +1789,7 @@ class OneCarPerBookingTests(TestCase):
         self.dealer.refresh_from_db()
         self.assertEqual(self.dealer.earnings, 0)
 
+
     def test_booking_api_creates_one_order_for_the_single_selected_car(self):
         response = self.client.post(
             reverse("api_customer_bookings"),
@@ -1819,3 +1823,37 @@ class OneCarPerBookingTests(TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertTrue(response.json().get("error"))
         self.assertEqual(Order.objects.count(), 0)
+
+
+class ConcurrentCarBookingTests(TransactionTestCase):
+    def test_only_one_simultaneous_overlapping_request_can_book_a_car(self):
+        location = Location.objects.create(city="Kochi")
+        dealer_user = User.objects.create_user(username="concurrent-dealer@example.test")
+        dealer = CarDealer.objects.create(car_dealer=dealer_user, phone="9876543210", location=location)
+        car = Car.objects.create(name="Concurrent booking test car", car_dealer=dealer, capacity="5", location=location, rent="1800", is_available=True)
+        customer_user = User.objects.create_user(username="concurrent-customer@example.test", password="CustomerPass!842")
+        Customer.objects.create(user=customer_user, phone="9876543211", location=location, type="Customer")
+        clients = [Client(), Client()]
+        for client in clients:
+            client.force_login(customer_user)
+        pickup = timezone.localdate() + timedelta(days=14)
+        returned = pickup + timedelta(days=3)
+        payload = json.dumps({"car_id": car.pk, "pickup_date": pickup.isoformat(), "return_date": returned.isoformat()})
+        start_together = Barrier(2)
+
+        def submit_booking(client):
+            close_old_connections()
+            try:
+                start_together.wait(timeout=10)
+                return client.post(reverse("api_customer_bookings"), data=payload, content_type="application/json").status_code
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            responses = list(executor.map(submit_booking, clients))
+
+        self.assertEqual(responses.count(201), 1, responses)
+        self.assertEqual(responses.count(409), 1, responses)
+        self.assertEqual(Order.objects.filter(car=car, is_cancelled=False, is_complete=False).count(), 1)
+        dealer.refresh_from_db()
+        self.assertEqual(dealer.earnings, 5400)

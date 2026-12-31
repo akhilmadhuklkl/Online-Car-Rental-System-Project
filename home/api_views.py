@@ -2,6 +2,7 @@ import json
 import logging
 import hashlib
 import hmac
+import time
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from functools import wraps
@@ -13,7 +14,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.conf import settings
 from django.core.cache import cache
 from django.core.mail import send_mail
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import Exists, OuterRef
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
@@ -948,31 +949,41 @@ def customer_bookings_api(request, customer):
     except ValueError as error:
         return JsonResponse({"error": str(error)}, status=400)
     days = (return_date - pickup_date).days
-    with transaction.atomic():
-        car = Car.objects.select_for_update().select_related("car_dealer", "location").filter(pk=car_id, is_available=True).first()
-        if car is None:
-            return JsonResponse({"error": "This car is no longer available. Refresh the fleet and choose another."}, status=409)
-        if _has_car_date_conflict(car.pk, pickup_date, return_date, None):
-            return JsonResponse({"error": "This car is already reserved for some or all of those dates. Choose another car or a different date range."}, status=409)
+    for attempt in range(3):
         try:
-            daily_rent = int(car.rent)
-        except (TypeError, ValueError):
-            return JsonResponse({"error": "The listed price for this car is not valid yet."}, status=409)
-        total = daily_rent * days
-        if daily_rent <= 0 or total > 9_999_999_999 or car.car_dealer.earnings + total > 2_147_483_647:
-            return JsonResponse({"error": "This booking total exceeds the supported amount. Contact the car dealer."}, status=400)
-        order = Order.objects.create(
-            user=customer.user,
-            car_dealer=car.car_dealer,
-            car=car,
-            rent=str(total),
-            days=str(days),
-            daily_rate=str(daily_rent),
-            pickup_date=pickup_date,
-            return_date=return_date,
-        )
-        car.car_dealer.earnings += total
-        car.car_dealer.save(update_fields=["earnings"])
+            with transaction.atomic():
+                car = Car.objects.select_for_update().select_related("car_dealer", "location").filter(pk=car_id, is_available=True).first()
+                if car is None:
+                    return JsonResponse({"error": "This car is no longer available. Refresh the fleet and choose another."}, status=409)
+                if _has_car_date_conflict(car.pk, pickup_date, return_date, None):
+                    return JsonResponse({"error": "This car is already reserved for some or all of those dates. Choose another car or a different date range."}, status=409)
+                try:
+                    daily_rent = int(car.rent)
+                except (TypeError, ValueError):
+                    return JsonResponse({"error": "The listed price for this car is not valid yet."}, status=409)
+                total = daily_rent * days
+                if daily_rent <= 0 or total > 9_999_999_999 or car.car_dealer.earnings + total > 2_147_483_647:
+                    return JsonResponse({"error": "This booking total exceeds the supported amount. Contact the car dealer."}, status=400)
+                order = Order.objects.create(
+                    user=customer.user,
+                    car_dealer=car.car_dealer,
+                    car=car,
+                    rent=str(total),
+                    days=str(days),
+                    daily_rate=str(daily_rent),
+                    pickup_date=pickup_date,
+                    return_date=return_date,
+                )
+                car.car_dealer.earnings += total
+                car.car_dealer.save(update_fields=["earnings"])
+            break
+        except OperationalError as error:
+            sqlite_lock_conflict = connection.vendor == "sqlite" and "locked" in str(error).lower()
+            if not sqlite_lock_conflict:
+                raise
+            if attempt == 2:
+                return JsonResponse({"error": "Another booking is being confirmed for this car. Please check availability and try again."}, status=503)
+            time.sleep(0.05 * (attempt + 1))
     return JsonResponse({"ok": True, "booking": {
         "id": order.pk,
         "car": car.name,
